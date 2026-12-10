@@ -1,14 +1,15 @@
 from rest_framework.decorators import api_view, permission_classes, parser_classes
-from rest_framework.views import APIView
+from rest_framework.views import APIView    # ← NOT viewsets
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.contrib.auth.models import User
-from .models import Profile, CashBox, Bank, Transaction, Account, AccountCategory, Customer, WhatsAppMessage, Owner, Building, Unit, Slider, Rental, Developer, Offersale, PaymentPlan, Monitor, Rent, MonthlyPayment, get_or_create_today_log, Property, Permission, PropertyColdCalls, PropertyWantedArea, AdLead, LandingPageConfig, Lead,  CrmOwner, CrmListing, ListingImage, ArchiveOwner, PermitNo, ArchiveProperty, Maintenance 
+from .models import Profile, CashBox, Bank, Transaction, Account, AccountCategory, Customer, WhatsAppMessage, Owner, Building, Unit, Slider, Rental, Developer, Offersale, PaymentPlan, Monitor, Rent, MonthlyPayment, get_or_create_today_log, Property, Permission, PropertyColdCalls, PropertyWantedArea, AdLead, LandingPageConfig, Lead,  CrmOwner, CrmListing, ListingImage, ArchiveOwner, PermitNo, ArchiveProperty, Maintenance, Visit, AdZone, Area, Zone, Sector, Ownership, Interviews, CrmAgentListing 
 from rest_framework.response import Response
 from rest_framework import status, generics, filters
 from django.shortcuts import render, get_object_or_404
 
-from django.db.models import Q, Count
-from django.shortcuts import get_object_or_404
+from django.db.models import Q, Sum, Count, Value, DecimalField
+from django.db.models.functions import Coalesce
+
 
 # image upload: 
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
@@ -66,6 +67,7 @@ from rest_framework.filters import SearchFilter, OrderingFilter
 # Openpy xl | Bulk Create | pip install pandas openpyxl
 ################
 import pandas as pd
+from decimal import Decimal, InvalidOperation
 from collections import Counter
 from django.db import transaction
 from rest_framework import serializers, status
@@ -114,7 +116,7 @@ from .serializers import (
     BuildingSerializer,
     UnitSerializer,
     RentalSerializer,
-    RentSerializer, MonthlyPaymentSerializer,
+    RentSerializer, RentalListSerializer, MonthlyPaymentSerializer,
     MaintenanceSerializer,
     # Website
     SliderSerializer,
@@ -134,6 +136,8 @@ from .serializers import (
     MonitorCreateSerializer,
     PropertySerializer,
     PermissionSerializer,
+    VisitSerializer,
+    InterviewsSerializer,
 
     PropertyColdCallsSerializer,
     PropertyWantedAreaSerializer,
@@ -146,15 +150,19 @@ from .serializers import (
     CrmOwnerSerializer,
     CrmListingSerializer,
     ArchiveOwnerSerializer,
+    # Listing Areas
+    AdZoneSerializer, AreaSerializer, ZoneSerializer,
+    SectorSerializer, OwnershipSerializer, 
 
     PermitNoSerializer,
     ArchivePropertySerializer,
+    CrmAgentListingSerializer
     
     )
 
 # Dashboard
 
-logger = logging.getLogger(__name__)
+
 
 
 # Pagination
@@ -320,6 +328,14 @@ def my_permissions(request):
             "update_lead_responsible": False,
             "delete_lead": False,
 
+            # CRM Locations
+            "view_all_AdZone": False,
+            "view_all_area": False,
+            "view_all_zone": False,
+            "view_all_sector": False,
+            "view_all_ownership": False,
+           
+
             # CRM Listing
             "view_all_listing": False,
             "view_my_listing": False,
@@ -327,12 +343,25 @@ def my_permissions(request):
             "update_listing": False,
             "delete_listing": False,
             "confirm_listing": False,
+            
+            "dashboard_all_listing": False,
+            "dashboard_my_listing": False,
+
+            # Sammary Listing 
+            "view_all_agent_listing": False,
+            "view_all_agent_listing_summary": False,
+            "create_new_listing_agent": False,
+            "update_listing_agent": False,
+            "delete_listing_agent": False,
+
 
             "view_all_listing_owners": False,
             "view_my_listing_owners": False,
             "create_new_listing_owners": False,
             "update_listing_owners": False,
             "delete_listing_owners": False,
+
+            
 
             "view_all_archive_owners": False,
             "view_my_archive_owners": False,
@@ -350,6 +379,11 @@ def my_permissions(request):
             "create_new_permit_number": False,
             "update_permit_number": False,
             "delete_permit_number": False,
+
+            "view_all_interviews": False,
+            "create_new_interview": False,
+            "update_interview": False,
+            "delete_interview": False,
             
         })
 
@@ -374,6 +408,13 @@ def my_permissions(request):
         "update_lead_stage": perm.update_lead_stage,
         "update_lead_responsible": perm.update_lead_responsible,
         "delete_lead": perm.delete_lead,
+        
+        # Crm Locations
+        "view_all_AdZone": perm.view_all_AdZone,
+        "view_all_area": perm.view_all_area,
+        "view_all_zone": perm.view_all_zone ,
+        "view_all_sector": perm.view_all_sector,
+        "view_all_ownership": perm.view_all_ownership,
 
         # CRM Listing
         "view_all_listing": perm.view_all_listing,
@@ -382,6 +423,17 @@ def my_permissions(request):
         "update_listing": perm.update_listing,
         "delete_listing": perm.delete_listing,
         "confirm_listing": perm.confirm_listing,
+
+        "dashboard_all_listing": perm.dashboard_all_listing,
+        "dashboard_my_listing": perm.dashboard_my_listing,
+
+        # Sammary Listing 
+        "view_all_agent_listing": perm.view_all_agent_listing,
+        "view_all_agent_listing_summary": perm.view_all_agent_listing_summary,
+        "create_new_listing_agent": perm.create_new_listing_agent,
+        "update_listing_agent": perm.update_listing_agent,
+        "delete_listing_agent": perm.delete_listing_agent,
+
 
         "view_all_listing_owners": perm.view_all_listing_owners,
         "view_my_listing_owners": perm.view_my_listing_owners,
@@ -1882,9 +1934,6 @@ class CashBoxSummaryView(generics.GenericAPIView):
 #==========================================================
 # Bank View
 #==========================================================
-# =========================================================
-# List Banks (with pagination)
-# =========================================================
 
 class BankListView(generics.ListAPIView):
     """List all banks with pagination"""
@@ -2103,34 +2152,6 @@ class AccountCategoryDeleteView(generics.DestroyAPIView):
             raise e
 
 
-# class AccountListView(generics.ListAPIView):
-#     """List all accounts (no pagination)"""
-#     queryset = Account.objects.all().select_related('category').order_by('name')
-#     serializer_class = AccountListSerializer
-#     permission_classes = [IsAuthenticated]
-    
-#     def get_queryset(self):
-#         """Filter queryset"""
-#         queryset = super().get_queryset()
-        
-#         # Search by name
-#         search = self.request.query_params.get('search')
-#         if search:
-#             queryset = queryset.filter(name__icontains=search)
-        
-#         # Filter by type
-#         account_type = self.request.query_params.get('type')
-#         if account_type:
-#             queryset = queryset.filter(type=account_type)
-        
-#         # Filter by category
-#         category_id = self.request.query_params.get('category_id')
-#         if category_id:
-#             queryset = queryset.filter(category_id=category_id)
-        
-#         return queryset
-
-
 class AccountListView(generics.ListAPIView):
     """List all accounts (no pagination)"""
     queryset = Account.objects.all().select_related('category').order_by('name')
@@ -2256,6 +2277,1010 @@ class AccountDeleteView(generics.DestroyAPIView):
 
 
 
+# Transaction
+# Bulk Transaction 
+# NEW: Bulk insertion configuration
+BATCH_SIZE = 500
+MAX_ERRORS_RETURNED = 100
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
+def transaction_bulk_create(request):
+
+    # --------------------------------------------------
+    # 1. Validate uploaded file
+    # --------------------------------------------------
+
+    file_obj = request.FILES.get("file")
+
+    if not file_obj:
+        return Response(
+            {"error": "No file uploaded. Please upload an Excel or CSV file."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+
+        # --------------------------------------------------
+        # 2. Helper functions
+        # --------------------------------------------------
+
+        def _clean(value):
+            """Convert empty Excel/CSV values into None."""
+
+            if value is None or pd.isna(value):
+                return None
+
+            value = str(value).strip()
+
+            if value.lower() in ("", "nan", "none", "null"):
+                return None
+
+            return value
+
+        def _to_decimal(value):
+            """Safely convert Excel values into Decimal."""
+
+            value = _clean(value)
+
+            if value is None:
+                return Decimal("0.00")
+
+            try:
+                # Remove common number formatting
+                value = value.replace(",", "").replace("AED", "").strip()
+
+                return Decimal(value).quantize(Decimal("0.01"))
+
+            except (InvalidOperation, ValueError):
+                raise ValueError(f"Invalid monetary value: {value}")
+
+        def _to_date(value):
+            """Convert Excel/CSV date values into Python dates."""
+
+            value = _clean(value)
+
+            if value is None:
+                return None
+
+            parsed = pd.to_datetime(value, errors="coerce")
+
+            if pd.isna(parsed):
+                raise ValueError(f"Invalid date: {value}")
+
+            return parsed.date()
+
+        def _to_bool(value):
+            """Convert Excel/CSV values into Boolean values."""
+
+            value = _clean(value)
+
+            if value is None:
+                return False
+
+            value = value.lower()
+
+            if value in ("true", "1", "yes", "y"):
+                return True
+
+            if value in ("false", "0", "no", "n"):
+                return False
+
+            raise ValueError(f"Invalid Boolean value: {value}")
+
+        def _to_fk_id(value, field_name):
+            """Convert optional Bank/CashBox IDs into integers."""
+
+            value = _clean(value)
+
+            if value is None:
+                return None
+
+            try:
+                return int(float(value))
+
+            except (ValueError, TypeError):
+                raise ValueError(
+                    f"Invalid {field_name} ID: {value}"
+                )
+
+        def _db_message(exc):
+            """Return a readable database error."""
+
+            message = str(exc)
+
+            if hasattr(exc, "args") and exc.args:
+                message = str(exc.args[0])
+
+            return message[:1000]
+
+        # --------------------------------------------------
+        # 3. Read Excel / CSV dynamically
+        # --------------------------------------------------
+
+        filename = file_obj.name.lower()
+
+        if filename.endswith(".csv"):
+
+            raw_df = pd.read_csv(
+                file_obj,
+                dtype=str,
+                header=None,
+            )
+
+        elif filename.endswith((".xls", ".xlsx")):
+
+            raw_df = pd.read_excel(
+                file_obj,
+                dtype=str,
+                header=None,
+            )
+
+        else:
+
+            return Response(
+                {
+                    "error": (
+                        "Unsupported file format. "
+                        "Please upload .xlsx, .xls, or .csv"
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if raw_df.empty:
+
+            return Response(
+                {"error": "The uploaded file is empty."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # --------------------------------------------------
+        # 4. Dynamically detect header row
+        # --------------------------------------------------
+
+        header_row_index = 0
+
+        for i in range(min(20, len(raw_df))):
+
+            row_values = [
+                str(val).strip().lower().replace(" ", "_")
+                for val in raw_df.iloc[i].values
+                if pd.notna(val)
+            ]
+
+            if (
+                "transaction_no" in row_values
+                or "statement" in row_values
+            ):
+                header_row_index = i
+                break
+
+        # Re-read file using detected header
+        file_obj.seek(0)
+
+        if filename.endswith(".csv"):
+
+            df = pd.read_csv(
+                file_obj,
+                dtype=str,
+                header=header_row_index,
+            )
+
+        else:
+
+            df = pd.read_excel(
+                file_obj,
+                dtype=str,
+                header=header_row_index,
+            )
+
+        # Clean headers
+        df.columns = (
+            df.columns
+            .str.strip()
+            .str.lower()
+            .str.replace(" ", "_")
+        )
+
+        records = df.to_dict("records")
+
+        # --------------------------------------------------
+        # 5. Initialize counters and duplicate checking
+        # --------------------------------------------------
+
+        existing_transaction_nos = set(
+            Transaction.objects.values_list(
+                "transaction_no",
+                flat=True,
+            )
+        )
+
+        seen_transaction_nos = set()
+
+        success_count = 0
+        error_count = 0
+        skipped_count = 0
+
+        errors = []
+
+        # Model objects stored in memory before insertion
+        objects = []
+        row_numbers = []
+        row_labels = []
+
+        # --------------------------------------------------
+        # 6. Validate rows and build Transaction objects
+        # --------------------------------------------------
+
+        valid_transaction_types = {
+            Transaction.DEPOSIT,
+            Transaction.WITHDRAW,
+        }
+
+        valid_payment_methods = {
+            choice[0]
+            for choice in Transaction.PAYMENT_METHOD_CHOICES
+        }
+
+        for index, row in enumerate(records):
+
+            row_num = index + header_row_index + 2
+
+            transaction_no = _clean(
+                row.get("transaction_no")
+            )
+
+            label = transaction_no or f"Row {row_num}"
+
+            try:
+
+                # ------------------------------------------
+                # Skip completely empty rows
+                # ------------------------------------------
+
+                if not any(_clean(value) for value in row.values()):
+                    skipped_count += 1
+                    continue
+
+                # ------------------------------------------
+                # Required fields
+                # ------------------------------------------
+
+                transaction_date = _to_date(
+                    row.get("transaction_date")
+                )
+
+                transaction_type = (
+                    _clean(row.get("transaction_type")) or ""
+                ).lower()
+
+                # payment_method = (
+                #     _clean(row.get("payment_method")) or ""
+                # ).lower()
+                
+                payment_method = _clean(
+                    row.get("payment_method")
+                )
+                if payment_method:
+                    payment_method = payment_method.lower()
+
+                statement = _clean(
+                    row.get("statement")
+                )
+
+                if not transaction_no:
+                    raise ValueError("Transaction number is required.")
+
+                if not transaction_date:
+                    raise ValueError("Transaction date is required.")
+
+                if transaction_type not in valid_transaction_types:
+                    raise ValueError(
+                        "Invalid transaction_type. "
+                        "Allowed values: deposit, withdraw."
+                    )
+
+                # if payment_method not in valid_payment_methods:
+                #     raise ValueError(
+                #         "Invalid payment_method. "
+                #         "Allowed values: bank_transfer, cash, card, wallet, cheque."
+                #     )
+                if (
+                    payment_method is not None
+                    and payment_method not in valid_payment_methods
+                ):
+                    raise ValueError(
+                        "Invalid payment_method. "
+                        "Allowed values: bank_transfer, cash, card, wallet, cheque."
+                )
+
+                if not statement:
+                    raise ValueError("Transaction statement is required.")
+
+                # ------------------------------------------
+                # Check duplicate transaction numbers
+                # ------------------------------------------
+
+                if transaction_no in existing_transaction_nos:
+
+                    skipped_count += 1
+
+                    errors.append({
+                        "row": row_num,
+                        "transaction": label,
+                        "error": (
+                            f"Skipped: Transaction number "
+                            f"'{transaction_no}' already exists."
+                        ),
+                    })
+
+                    continue
+
+                if transaction_no in seen_transaction_nos:
+
+                    skipped_count += 1
+
+                    errors.append({
+                        "row": row_num,
+                        "transaction": label,
+                        "error": (
+                            f"Skipped: Duplicate transaction number "
+                            f"'{transaction_no}' in uploaded file."
+                        ),
+                    })
+
+                    continue
+
+                # ------------------------------------------
+                # Amount calculations
+                # ------------------------------------------
+
+                subtotal = _to_decimal(
+                    row.get("subtotal")
+                )
+
+                vat = _to_decimal(
+                    row.get("vat")
+                )
+
+                if subtotal < 0 or vat < 0:
+                    raise ValueError(
+                        "Subtotal and VAT cannot be negative."
+                    )
+
+                amount = subtotal + vat
+
+                # Calculate deposit / withdraw automatically
+                if transaction_type == Transaction.DEPOSIT:
+
+                    amount_deposit = amount
+                    amount_withdraw = Decimal("0.00")
+
+                else:
+
+                    amount_withdraw = amount
+                    amount_deposit = Decimal("0.00")
+
+                # ------------------------------------------
+                # Check fields
+                # ------------------------------------------
+
+                has_check = _to_bool(
+                    row.get("has_check")
+                )
+
+                check_no = _clean(
+                    row.get("check_no")
+                ) or ""
+
+                check_bank = _clean(
+                    row.get("check_bank")
+                ) or ""
+
+                check_date = _to_date(
+                    row.get("check_date")
+                )
+
+                if not has_check:
+
+                    check_no = ""
+                    check_bank = ""
+                    check_date = None
+
+                # ------------------------------------------
+                # Transaction month
+                # ------------------------------------------
+
+                transaction_month = (
+                    _clean(row.get("transaction_month"))
+                    or transaction_date.strftime("%B")
+                )
+
+                if len(transaction_month) > 10:
+                    raise ValueError(
+                        "Transaction month cannot exceed 10 characters."
+                    )
+
+                # ------------------------------------------
+                # Foreign keys
+                # Expected columns: bank_id, cashbox_id
+                # ------------------------------------------
+
+                bank_id = _to_fk_id(
+                    row.get("bank_id"),
+                    "Bank",
+                )
+
+                cashbox_id = _to_fk_id(
+                    row.get("cashbox_id"),
+                    "CashBox",
+                )
+
+                # ------------------------------------------
+                # Build Transaction object
+                # ------------------------------------------
+
+                obj = Transaction(
+
+                    transaction_no=transaction_no,
+
+                    transaction_date=transaction_date,
+
+                    transaction_month=transaction_month,
+
+                    transaction_type=transaction_type,
+
+                    subtotal=subtotal,
+
+                    vat=vat,
+
+                    amount=amount,
+
+                    amount_deposit=amount_deposit,
+
+                    amount_withdraw=amount_withdraw,
+
+                    currency=(
+                        _clean(row.get("currency")) or "AED"
+                    ).upper(),
+
+                    payment_method=payment_method,
+
+                    account_from=(
+                        _clean(row.get("account_from")) or ""
+                    ),
+
+                    account_to=(
+                        _clean(row.get("account_to")) or ""
+                    ),
+
+                    bank_id=bank_id,
+
+                    cashbox_id=cashbox_id,
+
+                    has_check=has_check,
+
+                    check_no=check_no,
+
+                    check_bank=check_bank,
+
+                    check_date=check_date,
+
+                    statement=statement,
+
+                    person_receipt=_clean(
+                        row.get("person_receipt")
+                    ),
+
+                    person_deliver=(
+                        _clean(row.get("person_deliver")) or ""
+                    ),
+
+                    notes=_clean(
+                        row.get("notes")
+                    ),
+
+                    # --------------------------------------
+                    # NEW: Assign logged-in user
+                    # --------------------------------------
+
+                    transaction_user=request.user,
+
+                    confirmation=True,
+
+                    confirmation_user=request.user,
+
+                )
+
+                # ------------------------------------------
+                # Validate model fields and foreign keys
+                # before adding to bulk insert list.
+                # ------------------------------------------
+
+                obj.full_clean()
+
+                # Mark transaction number as seen
+                seen_transaction_nos.add(transaction_no)
+
+                objects.append(obj)
+
+                row_numbers.append(row_num)
+
+                row_labels.append(label)
+
+            except Exception as exc:
+
+                error_count += 1
+
+                errors.append({
+                    "row": row_num,
+                    "transaction": label,
+                    "error": _db_message(exc),
+                })
+
+                continue
+
+        # --------------------------------------------------
+        # 7. Bulk insert in batches
+        # --------------------------------------------------
+
+        for start in range(0, len(objects), BATCH_SIZE):
+
+            chunk = objects[start:start + BATCH_SIZE]
+
+            chunk_rows = row_numbers[start:start + BATCH_SIZE]
+
+            chunk_labels = row_labels[start:start + BATCH_SIZE]
+
+            try:
+
+                with transaction.atomic():
+
+                    Transaction.objects.bulk_create(
+                        chunk,
+                        batch_size=BATCH_SIZE,
+                    )
+
+                success_count += len(chunk)
+
+            except Exception as batch_exc:
+
+                logger.warning(
+                    "Transaction bulk insert failed for rows %s-%s: %s. "
+                    "Retrying row by row.",
+                    chunk_rows[0],
+                    chunk_rows[-1],
+                    _db_message(batch_exc),
+                )
+
+                # ------------------------------------------
+                # Retry individually if batch fails
+                # ------------------------------------------
+
+                for obj, row_num, label in zip(
+                    chunk,
+                    chunk_rows,
+                    chunk_labels,
+                ):
+
+                    try:
+
+                        with transaction.atomic():
+
+                            obj.save()
+
+                        success_count += 1
+
+                    except Exception as exc:
+
+                        error_count += 1
+
+                        errors.append({
+                            "row": row_num,
+                            "transaction": label,
+                            "error": _db_message(exc),
+                        })
+
+        # --------------------------------------------------
+        # 8. Prepare import summary
+        # --------------------------------------------------
+
+        errors.sort(
+            key=lambda item: item["row"]
+        )
+
+        error_summary = [
+            {
+                "error": message,
+                "count": count,
+            }
+            for message, count in Counter(
+                item["error"] for item in errors
+            ).most_common(5)
+        ]
+
+        message = (
+            f"Import completed. "
+            f"Imported: {success_count}, "
+            f"Failed: {error_count}, "
+            f"Skipped: {skipped_count}"
+        )
+
+        # --------------------------------------------------
+        # 9. Return response
+        # --------------------------------------------------
+
+        return Response(
+            {
+                "message": message,
+
+                "total_rows": len(records),
+
+                "success_count": success_count,
+
+                "error_count": error_count,
+
+                "skipped_count": skipped_count,
+
+                "error_summary": error_summary,
+
+                "errors": errors[:MAX_ERRORS_RETURNED],
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    except Exception as exc:
+
+        logger.exception(
+            "Failed to process transaction bulk import."
+        )
+
+        return Response(
+            {
+                "error": (
+                    f"Failed to process transaction file: "
+                    f"{_db_message(exc)}"
+                )
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+
+
+# Bulk Delete 
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework import status
+from django.db import transaction
+from django.db.models import Q
+import logging
+
+logger = logging.getLogger(__name__)
+
+# Assuming Transaction is imported at the top of your file
+# from .models import Transaction
+
+
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def transaction_bulk_delete(request):
+    """
+    Bulk delete transactions by ID.
+
+    Payload:
+        {
+            "ids": [1, 2, 3]
+        }
+
+    Permissions:
+        - Admin / Manager: can delete any transaction.
+        - Other users: can only delete transactions they created.
+    """
+
+    # --------------------------------------------------
+    # 1. Resolve user role
+    # --------------------------------------------------
+
+    user_profile = getattr(request.user, "profile", None)
+
+    user_role = (
+        getattr(user_profile, "role", "user")
+        if user_profile
+        else "user"
+    )
+
+    user_role = str(user_role).lower()
+
+    # --------------------------------------------------
+    # 2. Validate incoming IDs
+    # --------------------------------------------------
+
+    ids_to_delete = request.data.get("ids", [])
+
+    if not ids_to_delete:
+        return Response(
+            {"error": "No transaction IDs provided for deletion."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not isinstance(ids_to_delete, (list, tuple)):
+        return Response(
+            {"error": "The 'ids' field must be a list of transaction IDs."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # Normalize and validate IDs are integers
+    try:
+        ids_to_delete = [
+            int(pk) for pk in ids_to_delete if str(pk).strip() != ""
+        ]
+    except (ValueError, TypeError):
+        return Response(
+            {"error": "All transaction IDs must be valid integers."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not ids_to_delete:
+        return Response(
+            {"error": "No valid transaction IDs provided for deletion."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+
+        # --------------------------------------------------
+        # 3. Filter only the selected IDs
+        # --------------------------------------------------
+
+        queryset = Transaction.objects.filter(id__in=ids_to_delete)
+
+        # --------------------------------------------------
+        # 4. Scope to creator for non-admin / non-manager
+        # --------------------------------------------------
+
+        if user_role not in ("admin", "manager"):
+            queryset = queryset.filter(transaction_user=request.user)
+
+        count = queryset.count()
+
+        if count == 0:
+            return Response(
+                {
+                    "message": (
+                        "No matching transactions found to delete. "
+                        "They may already be deleted, or you may not "
+                        "have permission to remove them."
+                    )
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # --------------------------------------------------
+        # 5. Perform the delete atomically
+        # --------------------------------------------------
+
+        with transaction.atomic():
+            deleted_count, _ = queryset.delete()
+
+        logger.info(
+            "User %s deleted %s transaction(s) (requested %s).",
+            request.user.id,
+            deleted_count,
+            len(ids_to_delete),
+        )
+
+        return Response(
+            {
+                "message": (
+                    f"Successfully deleted {deleted_count} transaction(s)."
+                ),
+                "deleted_count": deleted_count,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    except Exception as e:
+
+        logger.exception("Transaction bulk delete failed.")
+
+        return Response(
+            {"error": f"Failed to delete transactions: {str(e)}"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+
+
+
+# TRDashboard
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def transaction_dashboard_stats(request):
+
+    # -----------------------------------
+    # 1. Transaction queryset and filters
+    # -----------------------------------
+    queryset = Transaction.objects.all()
+
+    transaction_type = request.query_params.get("transaction_type")
+    payment_method = request.query_params.get("payment_method")
+    currency = request.query_params.get("currency")
+    has_check = request.query_params.get("has_check")
+    transaction_month = request.query_params.get("transaction_month")
+
+    date_after = request.query_params.get("transaction_date_after")
+    date_before = request.query_params.get("transaction_date_before")
+
+    search = request.query_params.get("search", "").strip()
+
+    if transaction_type:
+        if transaction_type not in ["deposit", "withdraw"]:
+            return Response(
+                {"detail": "Invalid transaction_type."},
+                status=400
+            )
+        queryset = queryset.filter(transaction_type=transaction_type)
+
+    if payment_method:
+        queryset = queryset.filter(payment_method=payment_method)
+
+    if currency:
+        queryset = queryset.filter(currency=currency)
+
+    if has_check is not None:
+        if has_check.lower() not in ["true", "false"]:
+            return Response(
+                {"detail": "has_check must be true or false."},
+                status=400
+            )
+
+        queryset = queryset.filter(
+            has_check=(has_check.lower() == "true")
+        )
+
+    if transaction_month:
+        queryset = queryset.filter(
+            transaction_month=transaction_month
+        )
+
+    if date_after:
+        queryset = queryset.filter(
+            transaction_date__gte=date_after
+        )
+
+    if date_before:
+        queryset = queryset.filter(
+            transaction_date__lte=date_before
+        )
+
+    if search:
+        queryset = queryset.filter(
+            Q(transaction_no__icontains=search)
+            | Q(statement__icontains=search)
+            | Q(check_no__icontains=search)
+            | Q(person_receipt__icontains=search)
+            | Q(transaction_month__icontains=search)
+        )
+
+    # -----------------------------------
+    # 2. Transaction counts
+    # -----------------------------------
+    total_count = queryset.count()
+
+    deposit_count = queryset.filter(
+        transaction_type="deposit"
+    ).count()
+
+    withdraw_count = queryset.filter(
+        transaction_type="withdraw"
+    ).count()
+
+    # -----------------------------------
+    # 3. Amount totals grouped by currency
+    # -----------------------------------
+    amount_field = DecimalField(
+        max_digits=20,
+        decimal_places=2
+    )
+
+    zero_amount = Value(
+        Decimal("0.00"),
+        output_field=amount_field
+    )
+
+    currency_totals = (
+        queryset.values("currency")
+        .annotate(
+            deposit_count=Count(
+                "id",
+                filter=Q(transaction_type="deposit")
+            ),
+
+            withdraw_count=Count(
+                "id",
+                filter=Q(transaction_type="withdraw")
+            ),
+
+            # Total income
+            deposit_total=Coalesce(
+                Sum(
+                    "amount",
+                    filter=Q(transaction_type="deposit")
+                ),
+                zero_amount,
+                output_field=amount_field
+            ),
+
+            # Total expenses
+            withdraw_total=Coalesce(
+                Sum(
+                    "amount",
+                    filter=Q(transaction_type="withdraw")
+                ),
+                zero_amount,
+                output_field=amount_field
+            ),
+
+            # Total transaction volume
+            amount_total=Coalesce(
+                Sum("amount"),
+                zero_amount,
+                output_field=amount_field
+            ),
+        )
+        .order_by("currency")
+    )
+
+    currency_data = []
+
+    for item in currency_totals:
+        deposit_total = item["deposit_total"] or Decimal("0.00")
+        withdraw_total = item["withdraw_total"] or Decimal("0.00")
+
+        currency_data.append({
+            "currency": item["currency"],
+
+            "deposit_count": item["deposit_count"],
+            "withdraw_count": item["withdraw_count"],
+
+            "deposit_total": deposit_total,
+            "withdraw_total": withdraw_total,
+
+            "net_total": deposit_total - withdraw_total,
+
+            "amount_total": item["amount_total"],
+        })
+
+    # -----------------------------------
+    # 4. Active banks and cash boxes
+    # -----------------------------------
+    active_banks_count = Bank.objects.filter(
+        is_active=True
+    ).count()
+
+    active_cashboxes_count = CashBox.objects.filter(
+        is_active=True
+    ).count()
+
+    # -----------------------------------
+    # 5. Final response
+    # -----------------------------------
+    return Response({
+        "total_count": total_count,
+
+        "deposit_count": deposit_count,
+        "withdraw_count": withdraw_count,
+
+        "currency_totals": currency_data,
+
+        "active_banks_count": active_banks_count,
+        "active_cashboxes_count": active_cashboxes_count,
+
+    }, status=200)
+
 
 class TransactionPagination(PageNumberPagination):
     page_size = 20
@@ -2263,38 +3288,58 @@ class TransactionPagination(PageNumberPagination):
     max_page_size = 100
 
 
-# 1. List Transactions (with pagination, filtering, search)
+# ============================================================
+# 1. LIST
+# ============================================================
 class TransactionListView(generics.ListAPIView):
     """
     GET /api/transactions/
-    List all transactions with pagination, filtering, and search.
 
-    Query Parameters:
-    - page: Page number
-    - page_size: Items per page (default: 20, max: 100)
-    - search: Search by transaction_no, statement, check_no, person_receipt
-    - type: Filter by type (deposit/withdraw)
-    - payment_method: Filter by payment_method (banks/cash)
-    - currency: Filter by currency (AED/USD/EUR/SAR)
-    - has_check: Filter by has_check (true/false)
-    - transaction_date_after: Filter by date (YYYY-MM-DD)
-    - transaction_date_before: Filter by date (YYYY-MM-DD)
-    - ordering: Order by field (transaction_date, created_at, amount)
+    Query parameters:
+    - page, page_size
+    - search: transaction_no, statement, check_no, person_receipt, transaction_month
+    - transaction_type: deposit | withdraw
+    - payment_method: bank_transfer | cash | card | wallet | cheque
+    - currency: AED | USD | EUR | SAR
+    - has_check: true | false
+    - transaction_month: YYYY-MM                       # ✅ NEW
+    - transaction_date_after / transaction_date_before: YYYY-MM-DD
+    - ordering: transaction_date | transaction_month | created_at | amount
     """
     serializer_class = TransactionListSerializer
     permission_classes = [IsAuthenticated]
     pagination_class = TransactionPagination
 
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ['type', 'payment_method', 'currency', 'has_check']
-    search_fields = ['transaction_no', 'statement', 'check_no', 'person_receipt']
-    ordering_fields = ['transaction_date', 'created_at', 'amount']
+    filter_backends = [
+        DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter,
+    ]
+    filterset_fields = [
+        'transaction_type',
+        'payment_method',
+        'currency',
+        'has_check',
+        'transaction_month',           # ✅ NEW — exact match on YYYY-MM
+    ]
+    search_fields = [
+        'transaction_no',
+        'statement',
+        'check_no',
+        'person_receipt',
+        'transaction_month',           # ✅ NEW — lets search match "2024-03"
+    ]
+    ordering_fields = [
+        'transaction_date',
+        'transaction_month',           # ✅ NEW
+        'created_at',
+        'amount',
+    ]
     ordering = ['-transaction_date']
 
     def get_queryset(self):
-        queryset = Transaction.objects.all()
+        queryset = Transaction.objects.select_related(
+            'transaction_user', 'confirmation_user', 'bank', 'cashbox',
+        )
 
-        # Date filtering
         date_after = self.request.query_params.get('transaction_date_after')
         date_before = self.request.query_params.get('transaction_date_before')
 
@@ -2306,134 +3351,87 @@ class TransactionListView(generics.ListAPIView):
         return queryset
 
 
-# 2. Transaction Detail
+# ============================================================
+# 2. DETAIL
+# ============================================================
 class TransactionDetailView(generics.RetrieveAPIView):
     """
     GET /api/transactions/{id}/
-    Get detailed information about a specific transaction.
     """
     serializer_class = TransactionDetailSerializer
     permission_classes = [IsAuthenticated]
     lookup_field = 'id'
 
     def get_queryset(self):
-        return Transaction.objects.all()
+        return Transaction.objects.select_related(
+            'transaction_user', 'confirmation_user', 'bank', 'cashbox',
+        )
 
 
-# 3. Create Transaction
+# ============================================================
+# 3. CREATE
+# ============================================================
 class TransactionCreateView(generics.CreateAPIView):
     """
     POST /api/transactions/
     Create a new transaction.
 
-    Required fields based on type and payment_method:
-    - Deposit + Banks: transaction_no, account_from, bank
-    - Deposit + Cash: transaction_no, account_from, cashbox
-    - Withdraw + Banks: transaction_no, account_to, bank
-    - Withdraw + Cash: transaction_no, account_to, cashbox
+    Required fields depend on transaction_type + payment_method:
+    - deposit + bank_transfer:  transaction_no, transaction_date, account_from, bank
+    - deposit + cash:           transaction_no, transaction_date, account_from, cashbox
+    - withdraw + bank_transfer: transaction_no, transaction_date, account_to, bank
+    - withdraw + cash:          transaction_no, transaction_date, account_to, cashbox
 
-    Example - Deposit via Bank:
+    Example (deposit via bank transfer):
     {
         "transaction_no": "TRX-000001",
-        "type": "deposit",
-        "payment_method": "banks",
+        "transaction_date": "2024-01-15",
+        "transaction_type": "deposit",
+        "payment_method": "bank_transfer",
         "account_from": 1,
         "bank": 1,
         "subtotal": "1304.35",
         "vat": "195.65",
-        "amount": "1500.00",
-        "transaction_date": "2024-01-15",
         "statement": "Salary deposit",
-        "currency": "AED",
-        "amount_to_arabic": "ألف وخمسمائة درهم إماراتي فقط لا غير",
-        "amount_to_english": "One thousand five hundred UAE Dirhams only"
+        "currency": "AED"
     }
+
+    Notes:
+    - `amount` is computed server-side as subtotal + vat.
+    - `transaction_month` is computed server-side from transaction_date (YYYY-MM).
     """
     queryset = Transaction.objects.all()
     serializer_class = TransactionCreateUpdateSerializer
     permission_classes = [IsAuthenticated]
 
-    def create(self, request, *args, **kwargs):
-        print("=" * 80)
-        print("=== TRANSACTION CREATE VIEW CALLED ===")
-        print(f"User: {request.user}")
-        print(f"Request method: {request.method}")
-        print(f"Request content type: {request.content_type}")
-        print(f"Request data: {request.data}")
-        print(f"Request FILES: {request.FILES}")
-        print("=" * 80)
-
-        # Check if it's FormData or JSON
-        if request.content_type and 'multipart/form-data' in request.content_type:
-            print("=== FORM DATA RECEIVED ===")
-            for key, value in request.data.items():
-                print(f"  {key}: {value} (type: {type(value)})")
-            print("=" * 80)
-
-        serializer = self.get_serializer(data=request.data)
-
-        if not serializer.is_valid():
-            print("=== SERIALIZER ERRORS ===")
-            print(f"Errors: {serializer.errors}")
-            print(f"Validated data before errors: {serializer.validated_data}")
-            print("=" * 80)
-            return Response(
-                serializer.errors,
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        print("=== SERIALIZER VALIDATED DATA ===")
-        for key, value in serializer.validated_data.items():
-            print(f"  {key}: {value} (type: {type(value)})")
-        print("=" * 80)
-
-        return super().create(request, *args, **kwargs)
-
+    @transaction.atomic
     def perform_create(self, serializer):
-        print("=" * 80)
-        print("=== PERFORM_CREATE CALLED ===")
-        print(f"User: {self.request.user}")
-        print(f"Serializer validated data before save: {serializer.validated_data}")
-        print("=" * 80)
-
-        # Save with the current user
-        transaction = serializer.save(transaction_user=self.request.user)
-
-        print("=" * 80)
-        print("=== TRANSACTION SAVED ===")
-        print(f"Transaction ID: {transaction.id}")
-        print(f"Transaction No: {transaction.transaction_no}")
-        print(f"Payment Method: {transaction.payment_method}")
-        print(f"Subtotal: {transaction.subtotal}")   # 👈 NEW (for debugging)
-        print(f"VAT: {transaction.vat}")             # 👈 NEW (for debugging)
-        print(f"Amount: {transaction.amount}")
-        print(f"Account From: {transaction.account_from}")
-        print(f"Account To: {transaction.account_to}")
-        print(f"Bank: {transaction.bank}")
-        print(f"Cashbox: {transaction.cashbox}")
-        print(f"Person Deliver: {transaction.person_deliver}")
-        print(f"Person Receipt: {transaction.person_receipt}")
-        print(f"Check No: {transaction.check_no}")
-        print(f"Check Bank: {transaction.check_bank}")
-        print(f"Check Date: {transaction.check_date}")
-        print(f"Document No: {transaction.document_no}")
-        print(f"Transaction User: {transaction.transaction_user}")
-        print("=" * 80)
+        serializer.save(transaction_user=self.request.user)
 
 
-# 4. Update Transaction
+# ============================================================
+# 4. UPDATE
+# ============================================================
 class TransactionUpdateView(generics.UpdateAPIView):
     """
-    PUT /api/transactions/{id}/update/
-    PATCH /api/transactions/{id}/update/
-    Update an existing transaction.
+    PUT / PATCH /api/transactions/{id}/update/
+
+    Notes:
+    - If `transaction_date` changes, `transaction_month` is recomputed automatically.
+    - If `transaction_date` is not sent (PATCH), `transaction_month` is preserved.
     """
     serializer_class = TransactionCreateUpdateSerializer
     permission_classes = [IsAuthenticated]
     lookup_field = 'id'
 
     def get_queryset(self):
-        return Transaction.objects.all()
+        return Transaction.objects.select_related(
+            'transaction_user', 'confirmation_user', 'bank', 'cashbox',
+        )
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        serializer.save()
 
 
 # 5. Delete Transaction
@@ -3545,66 +4543,6 @@ def delete_monthly_payment(request, pk):
 # Twilio Whatsup Messages WITH message_body
 # ===================================
 
-# class SendWhatsAppView(APIView):
-#     def post(self, request):
-#         serializer = SendWhatsAppSerializer(data=request.data)
-#         serializer.is_valid(raise_exception=True)
-
-#         to_number = serializer.validated_data['to_number']
-#         message_body = serializer.validated_data['message_body']
-
-#         # Create a pending record first
-#         msg_record = WhatsAppMessage.objects.create(
-#             to_number=to_number,
-#             message_body=message_body,
-#             status='pending'
-#         )
-
-#         try:
-#             client = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
-#             message = client.messages.create(
-#                 body=message_body,
-#                 from_=settings.TWILIO_PHONE_NUMBER,  # e.g. whatsapp:+14155238886
-#                 to=f"whatsapp:{to_number}"
-#             )
-#             msg_record.status = 'sent'
-#             msg_record.twilio_sid = message.sid
-#             msg_record.save()
-
-#             return Response(WhatsAppMessageSerializer(msg_record).data, status=status.HTTP_201_CREATED)
-
-#         except TwilioRestException as e:
-#             msg_record.status = 'failed'
-#             msg_record.error_message = str(e)
-#             msg_record.save()
-
-#             return Response(
-#                 {"error": str(e), "record": WhatsAppMessageSerializer(msg_record).data},
-#                 status=status.HTTP_400_BAD_REQUEST
-#             )
-
-
-# class WhatsAppMessageListView(generics.ListAPIView):
-#     """View history of sent messages."""
-#     queryset = WhatsAppMessage.objects.all().order_by('-created_at')
-#     serializer_class = WhatsAppMessageSerializer
-
-
-# class WhatsAppWebhookView(APIView):
-#     """Handles incoming WhatsApp messages from Twilio (replies from users)."""
-#     def post(self, request):
-#         incoming_msg = request.data.get('Body', '')
-#         from_number = request.data.get('From', '')
-
-#         print(f"Received from {from_number}: {incoming_msg}")
-#         # TODO: process/store incoming message as needed
-
-#         return Response(status=status.HTTP_200_OK)
-
-
-# ===================================
-# Twilio Whatsup without message_body
-# ===================================
 
 
 class SendWhatsAppView(APIView):
@@ -3886,170 +4824,265 @@ def delete_unit(request, pk):
 ###################################
 # Rental 
 ###################################
+# ============================================================
+# Pagination
+# ============================================================
+class RentalPagination(PageNumberPagination):
+    page_size = 50
+    page_size_query_param = "page_size"
+    max_page_size = 500
 
 
 # ============================================================
-# CREATE RENTAL
-# POST /api/rentals/create/
+# Base queryset  —  THE FIX LIVES HERE
 # ============================================================
+def _base_queryset(request):
+    """
+    Returns rentals the current user is allowed to see.
 
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-def create_rental(request):
+    IMPORTANT: rentals with `owner IS NULL` MUST be included,
+    otherwise the user can never open/update them.
+    """
+    qs = Rental.objects.select_related("owner")
 
-    serializer = RentalSerializer(data=request.data)
-
-    if serializer.is_valid():
-
-        rental = serializer.save()
-
-        return Response(
-            {
-                'message': 'Rental created successfully.',
-                'rental': RentalSerializer(rental).data,
-            },
-            status=status.HTTP_201_CREATED
+    # ══════════════════════════════════════════════════════════
+    # TENANT ISOLATION — OPTIONAL
+    # ──────────────────────────────────────────────────────────
+    # If your project IS multi-tenant and Owner has `company`,
+    # keep the block below. It includes owner-less rentals so
+    # they can be edited and assigned.
+    #
+    # If you're NOT multi-tenant, DELETE this whole block.
+    # ══════════════════════════════════════════════════════════
+    user = request.user
+    if hasattr(user, "company_id") and user.company_id:
+        qs = qs.filter(
+            Q(owner__company_id=user.company_id)   # their company's owners
+            | Q(owner__isnull=True)                # ← include unassigned!
         )
 
-    return Response(
-        {
-            'message': 'Failed to create rental.',
-            'errors': serializer.errors,
-        },
-        status=status.HTTP_400_BAD_REQUEST
-    )
+    return qs
 
 
 # ============================================================
-# FETCH ALL RENTALS
+# LIST  —  returns ALL rentals (including owner-less)
 # GET /api/rentals/
 # ============================================================
-
-@api_view(['GET'])
+@api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_all_rentals(request):
+    qs = _base_queryset(request).order_by("-id")
 
-    rentals = (
-        Rental.objects
-        .all()
-        .order_by('-id')
-    )
+    # Optional search
+    search = request.query_params.get("search", "").strip()
+    if search:
+        qs = qs.filter(
+            Q(name__icontains=search)
+            | Q(phone_1__icontains=search)
+            | Q(phone_2__icontains=search)
+            | Q(email__icontains=search)
+            | Q(id_number__icontains=search)
+            | Q(nationality__icontains=search)
+        )
 
-    serializer = RentalSerializer(rentals, many=True)
+    # Optional filter: ?has_owner=true / false / omit for both
+    has_owner = request.query_params.get("has_owner")
+    if has_owner == "true":
+        qs = qs.filter(owner__isnull=False)
+    elif has_owner == "false":
+        qs = qs.filter(owner__isnull=True)
+
+    paginator = RentalPagination()
+    page = paginator.paginate_queryset(qs, request)
+    if page is None:
+        page = qs[: paginator.page_size]
+
+    serializer = RentalListSerializer(page, many=True)
+
+    logger.info("get_all_rentals: user=%s count=%s", request.user, len(serializer.data))
 
     return Response(
         {
-            'count': rentals.count(),
-            'rentals': serializer.data,
+            "count": paginator.page.paginator.count,
+            "page": paginator.page.number,
+            "page_size": paginator.get_page_size(request),
+            "total_pages": paginator.page.paginator.num_pages,
+            "next": paginator.get_next_link(),
+            "previous": paginator.get_previous_link(),
+            "rentals": serializer.data,
         },
-        status=status.HTTP_200_OK
+        status=status.HTTP_200_OK,
     )
 
 
 # ============================================================
-# FETCH RENTAL DETAILS
-# GET /api/rentals/<pk>/
+# CREATE
 # ============================================================
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def create_rental(request):
+    serializer = RentalSerializer(data=request.data, context={"request": request})
+    if not serializer.is_valid():
+        logger.warning("create_rental validation failed: %s", serializer.errors)
+        return Response(
+            {"message": "Failed to create rental.", "errors": serializer.errors},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    rental = serializer.save()
+    return Response(
+        {
+            "message": "Rental created successfully.",
+            "rental": RentalSerializer(rental, context={"request": request}).data,
+        },
+        status=status.HTTP_201_CREATED,
+    )
 
-@api_view(['GET'])
+
+# ============================================================
+# DETAIL
+# ============================================================
+@api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_rental_details(request, pk):
-
-    try:
-        rental = Rental.objects.get(pk=pk)
-
-    except Rental.DoesNotExist:
-
-        return Response(
-            {'message': 'Rental not found.'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    serializer = RentalSerializer(rental)
-
+    rental = get_object_or_404(_base_queryset(request), pk=pk)
     return Response(
-        {'rental': serializer.data},
-        status=status.HTTP_200_OK
+        {"rental": RentalSerializer(rental, context={"request": request}).data},
+        status=status.HTTP_200_OK,
     )
 
 
 # ============================================================
-# UPDATE RENTAL
-# PUT /api/rentals/<pk>/update/
-# PATCH /api/rentals/<pk>/update/
+# UPDATE  —  THIS is how the user will assign an owner
 # ============================================================
-
-@api_view(['PUT', 'PATCH'])
+@api_view(["PUT", "PATCH"])
 @permission_classes([IsAuthenticated])
 def update_rental(request, pk):
-
-    try:
-        rental = Rental.objects.get(pk=pk)
-
-    except Rental.DoesNotExist:
-
-        return Response(
-            {'message': 'Rental not found.'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    partial = request.method == 'PATCH'
+    rental = get_object_or_404(_base_queryset(request), pk=pk)
 
     serializer = RentalSerializer(
         rental,
         data=request.data,
-        partial=partial,
+        partial=(request.method == "PATCH"),
+        context={"request": request},
+    )
+    if not serializer.is_valid():
+        logger.warning("update_rental validation failed (id=%s): %s", pk, serializer.errors)
+        return Response(
+            {"message": "Failed to update rental.", "errors": serializer.errors},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    rental = serializer.save()
+    return Response(
+        {
+            "message": "Rental updated successfully.",
+            "rental": RentalSerializer(rental, context={"request": request}).data,
+        },
+        status=status.HTTP_200_OK,
     )
 
-    if serializer.is_valid():
 
-        rental = serializer.save()
+# ============================================================
+# DELETE
+# ============================================================
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def delete_rental(request, pk):
+    rental = get_object_or_404(_base_queryset(request), pk=pk)
+    rental.delete()
+    return Response(
+        {"message": "Rental deleted successfully."},
+        status=status.HTTP_200_OK,
+    )
 
+# Properties Management Dashboard Stats
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def properties_dashboard_stats(request):
+    owner_id = request.query_params.get("owner_id")
+
+    owners = Owner.objects.all()
+    units = Unit.objects.all()
+    rentals = Rental.objects.all()
+    rents = Rent.objects.all()
+
+    if owner_id:
+        units = units.filter(category__owner_id=owner_id)
+
+        # Rental and Rent filtering will depend
+        # on your actual model relationships.
+
+    return Response({
+        "owners_count": owners.count() if not owner_id else owners.filter(id=owner_id).count(),
+        "units_count": units.count(),
+        "rentals_count": rentals.count(),
+        "rents_count": rents.count(),
+    })
+
+
+
+# import logging
+
+# from django.contrib.auth import get_user_model
+# from rest_framework.decorators import api_view, permission_classes
+# from rest_framework.permissions import IsAuthenticated
+# from rest_framework.response import Response
+# from rest_framework import status
+
+# from .models import Owner, Unit, Rental, Rent   # adjust module path
+
+# logger = logging.getLogger(__name__)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def owner_dashboard_stats(request):
+    """
+    Owner-scoped dashboard stats for the logged-in user.
+
+    Match rule:
+        Owner.name == request.user.username
+
+    Paths used:
+        Unit          → category__owner        → Owner
+        Rental        → owner                  → Owner
+        Rent          → rental_name__owner     → Owner   ← direct path
+    """
+    username = getattr(request.user, "username", None)
+
+    owner = None
+    if username:
+        owner = Owner.objects.filter(name=username).first()
+
+    if owner is None:
         return Response(
             {
-                'message': 'Rental updated successfully.',
-                'rental': RentalSerializer(rental).data,
+                "owners_count": 0,
+                "units_count": 0,
+                "rentals_count": 0,
+                "rents_count": 0,
+                "is_owner": False,
             },
-            status=status.HTTP_200_OK
+            status=status.HTTP_200_OK,
         )
+
+    owners_qs  = Owner.objects.filter(id=owner.id)
+    units_qs   = Unit.objects.filter(category__owner=owner)
+    rentals_qs = Rental.objects.filter(owner=owner)
+    rents_qs   = Rent.objects.filter(rental_name__owner=owner)   # ← Path A
 
     return Response(
         {
-            'message': 'Failed to update rental.',
-            'errors': serializer.errors,
+            "owners_count":  owners_qs.count(),
+            "units_count":   units_qs.count(),
+            "rentals_count": rentals_qs.count(),
+            "rents_count":   rents_qs.count(),
+            "is_owner": True,
         },
-        status=status.HTTP_400_BAD_REQUEST
+        status=status.HTTP_200_OK,
     )
 
-
-# ============================================================
-# DELETE RENTAL
-# DELETE /api/rentals/<pk>/delete/
-# ============================================================
-
-@api_view(['DELETE'])
-@permission_classes([IsAuthenticated])
-def delete_rental(request, pk):
-
-    try:
-        rental = Rental.objects.get(pk=pk)
-
-    except Rental.DoesNotExist:
-
-        return Response(
-            {'message': 'Rental not found.'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    rental.delete()
-
-    return Response(
-        {'message': 'Rental deleted successfully.'},
-        status=status.HTTP_200_OK
-    )
-
-
-
+    
 
 # ==========================================
 # Maintenance
@@ -4058,12 +5091,13 @@ def delete_rental(request, pk):
 @permission_classes([IsAuthenticated])
 def maintenance_list(request):
     queryset = Maintenance.objects.all().order_by('-date')
-    
-    # Optional search filter by location or notes
+
     search = request.query_params.get('search')
     if search:
-        queryset = queryset.filter(location__icontains=search) | queryset.filter(notes__icontains=search)
-        
+        queryset = queryset.filter(
+            Q(location__icontains=search) | Q(notes__icontains=search)
+        )
+
     serializer = MaintenanceSerializer(queryset, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -4102,6 +5136,7 @@ def maintenance_delete(request, pk):
 
     obj.delete()
     return Response({"message": "Maintenance record deleted successfully."}, status=status.HTTP_200_OK)
+
 
 
 ############################WEBSITE###########################
@@ -5043,11 +6078,84 @@ def monitor_detail(request, pk):
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 
+#####################################
+# Visits Monitoring
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def visit_list(request):
+    visits = Visit.objects.all()
+    serializer = VisitSerializer(visits, many=True)
+    return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def visit_create(request):
+    serializer = VisitSerializer(data=request.data)
+    if serializer.is_valid():
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+# @api_view(["PUT", "PATCH"])
+# @permission_classes([IsAuthenticated])
+# def visit_update(request, pk):
+#     try:
+#         visit = Visit.objects.get(pk=pk)
+#     except Visit.DoesNotExist:
+#         return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+
+#     serializer = VisitSerializer(
+#         visit,
+#         data=request.data,
+#         partial=(request.method == "PATCH"),
+#     )
+#     if serializer.is_valid():
+#         serializer.save()
+#         return Response(serializer.data, status=status.HTTP_200_OK)
+#     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+@api_view(["PUT", "PATCH"])
+@permission_classes([IsAuthenticated])
+def visit_update_view(request, pk):
+    try:
+        visit = Visit.objects.get(pk=pk)
+    except Visit.DoesNotExist:
+        return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    serializer = VisitSerializer(
+        visit,
+        data=request.data,
+        partial=(request.method == "PATCH"),
+    )
+    if serializer.is_valid():
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_200_OK)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def visit_delete(request, pk):
+    try:
+        visit = Visit.objects.get(pk=pk)
+    except Visit.DoesNotExist:
+        return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    visit.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 
 ######################################
 # CRM LISTING
 ######################################
 # ==========================================
+
+# Listing Area 
+
+
 # HELPER FUNCTIONS
 # ==========================================
 def _clean_payload(data):
@@ -5206,7 +6314,7 @@ def landlord_delete(request, pk):
 # from django.db.models.functions import Cast
 # from django.db.models import CharField
 
-logger = logging.getLogger(__name__)
+
 
 
 def _apply_archive_owner_filters(queryset, request):
@@ -5297,37 +6405,6 @@ def archive_owner_list(request):
     serializer = ArchiveOwnerSerializer(page, many=True, context={'request': request})
     return paginator.get_paginated_response(serializer.data)
 
-# @api_view(['GET'])
-# @permission_classes([IsAuthenticated])
-# def archive_owner_list(request):
-#     # 1. Start with all objects
-#     queryset = ArchiveOwner.objects.select_related('responsibility__user').all().order_by('-created_at')
-    
-#     # 2. Check User Role
-#     user_profile = getattr(request.user, 'profile', None)
-#     user_role = getattr(user_profile, 'role', 'user') if user_profile else 'user'
-#     user_role = str(user_role).lower()
-
-#     # 3. Apply Role-based filtering
-#     if user_role not in ['admin', 'manager']:
-#         queryset = queryset.filter(responsibility=user_profile)
-        
-#     # 4. Apply search filters
-#     queryset = _apply_archive_owner_filters(queryset, request)
-    
-#     # 5. Return response
-#     serializer = ArchiveOwnerSerializer(queryset, many=True, context={'request': request})
-#     return Response(serializer.data, status=status.HTTP_200_OK)
-
-
-#############################
-# Bulk Insert | pandas | delete | update
-############################
-# ... (Keep your _apply_archive_owner_filters and archive_owner_list views exactly as they are) ...
-
-#############################
-# Bulk Insert | pandas | delete | update
-############################
 
 BATCH_SIZE = 500
 MAX_ERRORS_RETURNED = 100
@@ -5381,221 +6458,53 @@ def _db_message(exc):
     return " ".join(lines[:2])[:300] or exc.__class__.__name__
 
 
-# OLD DATA BULK
-# @api_view(["POST"])
-# @permission_classes([IsAuthenticated])
-# @parser_classes([MultiPartParser, FormParser])
-# def archive_owner_bulk_create(request):
-#     # 1. Validate file
-#     file_obj = request.FILES.get("file")
-#     if not file_obj:
-#         return Response(
-#             {"error": "No file uploaded. Please upload an Excel or CSV file."},
-#             status=status.HTTP_400_BAD_REQUEST,
-#         )
-
-#     try:
-#         # 2. Read file. dtype=str keeps phone numbers as text
-#         filename = file_obj.name.lower()
-#         if filename.endswith(".csv"):
-#             df = pd.read_csv(file_obj, dtype=str)
-#         elif filename.endswith((".xls", ".xlsx")):
-#             df = pd.read_excel(file_obj, dtype=str)
-#         else:
-#             return Response(
-#                 {"error": "Unsupported file format. Please upload .xlsx, .xls, or .csv"},
-#                 status=status.HTTP_400_BAD_REQUEST,
-#             )
-
-#         df.columns = df.columns.str.strip().str.lower().str.replace(" ", "_")
-#         records = df.to_dict("records")
-
-#         user_profile = getattr(request.user, "profile", None)
-#         rules = ArchiveOwnerSerializer()
-
-#         # ✅ FETCH EXISTING UNIQUE VALUES FROM DATABASE
-#         # This prevents the IntegrityError by pre-checking duplicates
-#         existing_unit_nos = set(
-#             ArchiveOwner.objects.exclude(unit_no__isnull=True).values_list('unit_no', flat=True)
-#         )
-#         existing_ref_nos = set(
-#             ArchiveOwner.objects.exclude(refrence_no__isnull=True).values_list('refrence_no', flat=True)
-#         )
-        
-#         # Track values seen in the current file to prevent duplicates within the file itself
-#         seen_unit_nos = set()
-#         seen_ref_nos = set()
-
-#         success_count = 0
-#         error_count = 0
-#         skipped_count = 0
-#         errors = []
-
-#         # 3. Validate + build model objects in memory
-#         objects, row_numbers, row_labels = [], [], []
-#         for index, row in enumerate(records):
-#             row_num = index + 2
-
-#             name = _clean(row.get("name"))
-#             if name and name.lower() in PLACEHOLDER_NAMES:
-#                 name = None
-#             company = _clean(row.get("company"))
-
-#             phone = _clean(row.get("phone"))
-#             if phone:
-#                 phone = phone.replace(" ", "").split("/")[0]
-
-#             if not phone and not name and not company:
-#                 skipped_count += 1
-#                 continue
-
-#             owner_type_raw = _clean(row.get("owner_type"))
-#             owner_type = "company" if owner_type_raw and "comp" in owner_type_raw.lower() else "individual"
-#             label = name or company or phone
-
-#             # Validate using the Serializer rules
-#             try:
-#                 rules.validate({"owner_type": owner_type, "company": company, "phone": phone})
-#             except serializers.ValidationError as exc:
-#                 error_count += 1
-#                 errors.append({"row": row_num, "owner": label, "error": _validation_message(exc)})
-#                 continue
-
-#             # ✅ CHECK FOR DUPLICATE UNIT_NO AND REFRENCE_NO
-#             unit_no = _clean(row.get("unit_no"))
-#             refrence_no = _clean(row.get("refrence_no"))
-
-#             # Check Unit No
-#             if unit_no:
-#                 if unit_no in existing_unit_nos or unit_no in seen_unit_nos:
-#                     error_count += 1
-#                     errors.append({"row": row_num, "owner": label, "error": f"Unit Number '{unit_no}' already exists."})
-#                     continue # 👈 THIS IS THE GRACEFUL SKIP
-#                 seen_unit_nos.add(unit_no) # Track for within-file duplicates
-
-#             # Check Reference No
-#             if refrence_no:
-#                 if refrence_no in existing_ref_nos or refrence_no in seen_ref_nos:
-#                     error_count += 1
-#                     errors.append({"row": row_num, "owner": label, "error": f"Reference Number '{refrence_no}' already exists."})
-#                     continue # 👈 THIS IS THE GRACEFUL SKIP
-#                 seen_ref_nos.add(refrence_no) # Track for within-file duplicates
-
-#             # ✅ Build model object safely
-#             objects.append(
-#                 ArchiveOwner(
-#                     owner_type=owner_type,
-#                     name=name,
-#                     company=company,
-#                     phone=phone,
-                    
-#                     property_category=_clean(row.get("property_category")),
-#                     property_offer=_clean(row.get("property_offer")),
-#                     sale_price=_to_decimal(row.get("sale_price")),
-#                     rent_price=_to_decimal(row.get("rent_price")),
-                    
-#                     unit_no=unit_no,
-#                     refrence_no=refrence_no,
-                    
-#                     area=_clean(row.get("area")),
-#                     community=_clean(row.get("community")),
-#                     sub_community=_clean(row.get("sub_community")),
-#                     description=_clean(row.get("description")),
-                    
-#                     # Safely truncate the URL to 500 chars
-#                     property_location=_to_truncated_string(row.get("property_location"), max_length=500),
-                    
-#                     remarks=_clean(row.get("remarks")),
-#                     last_communication_date=_to_date(row.get("last_communication_date")),
-
-#                     created_by=user_profile,
-#                     updated_by=user_profile.id,
-#                 )
-#             )
-#             row_numbers.append(row_num)
-#             row_labels.append(label)
-
-#         # 4. Insert in batches
-#         for start in range(0, len(objects), BATCH_SIZE):
-#             chunk = objects[start:start + BATCH_SIZE]
-#             chunk_rows = row_numbers[start:start + BATCH_SIZE]
-#             chunk_labels = row_labels[start:start + BATCH_SIZE]
-#             try:
-#                 with transaction.atomic():
-#                     ArchiveOwner.objects.bulk_create(chunk, batch_size=BATCH_SIZE)
-#                 success_count += len(chunk)
-#             except Exception as batch_exc:
-#                 logger.warning(
-#                     "Bulk insert of rows %s-%s failed (%s: %s) - retrying row by row",
-#                     chunk_rows[0], chunk_rows[-1], batch_exc.__class__.__name__, _db_message(batch_exc),
-#                 )
-#                 same_error_in_a_row = 0
-#                 last_key = None
-#                 last_message = None
-#                 for obj, row_num, label in zip(chunk, chunk_rows, chunk_labels):
-#                     if same_error_in_a_row >= 25:
-#                         error_count += 1
-#                         errors.append({"row": row_num, "owner": label, "error": last_message})
-#                         continue
-#                     try:
-#                         with transaction.atomic():
-#                             obj.save()
-#                         success_count += 1
-#                         same_error_in_a_row = 0
-#                         last_key = None
-#                     except Exception as e:
-#                         message = _db_message(e)
-#                         key = message.split(" DETAIL")[0]
-#                         same_error_in_a_row = same_error_in_a_row + 1 if key == last_key else 1
-#                         last_key, last_message = key, message
-#                         error_count += 1
-#                         errors.append({"row": row_num, "owner": label, "error": message})
-
-#         # 5. Summary
-#         errors.sort(key=lambda item: item["row"])
-#         error_summary = [
-#             {"error": message, "count": count}
-#             for message, count in Counter(item["error"] for item in errors).most_common(5)
-#         ]
-        
-#         message = (
-#             f"Import completed. Imported: {success_count}, Failed: {error_count}, "
-#             f"Skipped (empty): {skipped_count}"
-#         )
-
-#         return Response(
-#             {
-#                 "message": message,
-#                 "total_rows": len(records),
-#                 "success_count": success_count,
-#                 "error_count": error_count,
-#                 "skipped_count": skipped_count,
-#                 "error_summary": error_summary,
-#                 "errors": errors[:MAX_ERRORS_RETURNED],
-#             },
-#             status=status.HTTP_200_OK,
-#         )
-
-#     except Exception as e:
-#         logger.exception("Failed to process file")
-#         return Response(
-#             {"error": f"Failed to process file: {str(e)}"},
-#             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-#         )
 
 
 
-import pandas as pd
-from django.db import transaction
-from rest_framework.decorators import api_view, permission_classes, parser_classes
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.response import Response
-from rest_framework import status, serializers
-from collections import Counter
-import logging
 
-logger = logging.getLogger(__name__)
+
+
+# Helper
+def _group_by_name_or_phone(objects):
+    """
+    Return indexes ordered so that rows sharing the same phone OR the same name
+    sit next to each other. Chained matches are grouped together
+    (A-B share phone, B-C share name => A, B, C together).
+    Groups keep first-appearance order; rows inside a group keep file order.
+    """
+    n = len(objects)
+    parent = list(range(n))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[max(ra, rb)] = min(ra, rb)  # keep the earliest row as root
+
+    first_seen = {}
+    for i, obj in enumerate(objects):
+        keys = []
+        if obj.phone:
+            keys.append(("phone", obj.phone))
+        if obj.name:
+            keys.append(("name", obj.name.strip().lower()))
+        for key in keys:
+            if key in first_seen:
+                union(i, first_seen[key])
+            else:
+                first_seen[key] = i
+
+    groups = {}
+    for i in range(n):
+        groups.setdefault(find(i), []).append(i)
+
+    return [idxs for _, idxs in sorted(groups.items())]
+
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
@@ -5756,6 +6665,29 @@ def archive_owner_bulk_create(request):
             row_numbers.append(row_num)
             row_labels.append(label)
 
+        
+        # 3-3b. Arrange rows with common/mutual name or phone under each other
+        ordered_groups = _group_by_name_or_phone(objects)
+        order = [i for grp in ordered_groups for i in grp]
+
+        related_groups = []
+        for grp in ordered_groups:
+            if len(grp) > 1:
+                related_groups.append([
+                    {
+                        "row": row_numbers[i],
+                        "name": objects[i].name,
+                        "company": objects[i].company,
+                        "phone": objects[i].phone,
+                    }
+                    for i in grp
+                ])
+
+        objects = [objects[i] for i in order]
+        row_numbers = [row_numbers[i] for i in order]
+        row_labels = [row_labels[i] for i in order]
+        ##################################
+
         # 4. Insert in batches
         for start in range(0, len(objects), BATCH_SIZE):
             chunk = objects[start:start + BATCH_SIZE]
@@ -5824,7 +6756,8 @@ def archive_owner_bulk_create(request):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
-        
+    # "errors": errors[:MAX_ERRORS_RETURNED],
+    # "related_groups": related_groups[:100],   # NEW
         
 
 @api_view(['DELETE'])
@@ -6504,7 +7437,557 @@ def permit_delete(request, pk):
 
     obj.delete()  # the model's delete() also removes the file from storage
     return Response({"message": "Permit record deleted successfully."}, status=status.HTTP_200_OK)
+
+
+
+
+#=====Areas and Locations
+# views.py
+
+# ==========================================
+# ADZONE
+# ==========================================
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def adzone_list_create(request):
+    if request.method == 'GET':
+        qs = AdZone.objects.filter(is_active=True)
+        search = request.query_params.get('search')
+        if search:
+            qs = qs.filter(name__icontains=search)
+        serializer = AdZoneSerializer(qs, many=True, context={'request': request})
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    # POST
+    serializer = AdZoneSerializer(data=request.data, context={'request': request})
+    if serializer.is_valid():
+        serializer.save()
+        return Response(
+            {"message": "AdZone created successfully.", "data": serializer.data},
+            status=status.HTTP_201_CREATED,
+        )
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def adzone_detail(request, pk):
+    try:
+        obj = AdZone.objects.get(pk=pk)
+    except AdZone.DoesNotExist:
+        return Response({"error": "AdZone not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if request.method == 'GET':
+        return Response(AdZoneSerializer(obj, context={'request': request}).data)
+
+    if request.method in ('PUT', 'PATCH'):
+        partial = request.method == 'PATCH'
+        serializer = AdZoneSerializer(
+            obj, data=request.data, partial=partial, context={'request': request}
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response(
+                {"message": "AdZone updated successfully.", "data": serializer.data},
+                status=status.HTTP_200_OK,
+            )
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    # DELETE
+    obj.delete()
+    return Response({"message": "AdZone deleted successfully."}, status=status.HTTP_200_OK)
+
+
+# ==========================================
+# AREA  (filter by ?ad_zone=<id>)
+# ==========================================
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def area_list_create(request):
+    if request.method == 'GET':
+        qs = Area.objects.filter(is_active=True).select_related('ad_zone')
+        ad_zone = request.query_params.get('ad_zone')
+        if ad_zone:
+            qs = qs.filter(ad_zone_id=ad_zone)
+        search = request.query_params.get('search')
+        if search:
+            qs = qs.filter(name__icontains=search)
+        serializer = AreaSerializer(qs, many=True, context={'request': request})
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    serializer = AreaSerializer(data=request.data, context={'request': request})
+    if serializer.is_valid():
+        serializer.save()
+        return Response(
+            {"message": "Area created successfully.", "data": serializer.data},
+            status=status.HTTP_201_CREATED,
+        )
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def area_detail(request, pk):
+    try:
+        obj = Area.objects.select_related('ad_zone').get(pk=pk)
+    except Area.DoesNotExist:
+        return Response({"error": "Area not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if request.method == 'GET':
+        return Response(AreaSerializer(obj, context={'request': request}).data)
+
+    if request.method in ('PUT', 'PATCH'):
+        partial = request.method == 'PATCH'
+        serializer = AreaSerializer(
+            obj, data=request.data, partial=partial, context={'request': request}
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response(
+                {"message": "Area updated successfully.", "data": serializer.data},
+                status=status.HTTP_200_OK,
+            )
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    obj.delete()
+    return Response({"message": "Area deleted successfully."}, status=status.HTTP_200_OK)
+
+
+# ==========================================
+# ZONE  (filter by ?area=<id>)
+# ==========================================
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def zone_list_create(request):
+    if request.method == 'GET':
+        qs = Zone.objects.filter(is_active=True).select_related('area')
+        area = request.query_params.get('area')
+        if area:
+            qs = qs.filter(area_id=area)
+        search = request.query_params.get('search')
+        if search:
+            qs = qs.filter(name__icontains=search)
+        serializer = ZoneSerializer(qs, many=True, context={'request': request})
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    serializer = ZoneSerializer(data=request.data, context={'request': request})
+    if serializer.is_valid():
+        serializer.save()
+        return Response(
+            {"message": "Zone created successfully.", "data": serializer.data},
+            status=status.HTTP_201_CREATED,
+        )
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def zone_detail(request, pk):
+    try:
+        obj = Zone.objects.select_related('area').get(pk=pk)
+    except Zone.DoesNotExist:
+        return Response({"error": "Zone not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if request.method == 'GET':
+        return Response(ZoneSerializer(obj, context={'request': request}).data)
+
+    if request.method in ('PUT', 'PATCH'):
+        partial = request.method == 'PATCH'
+        serializer = ZoneSerializer(
+            obj, data=request.data, partial=partial, context={'request': request}
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response(
+                {"message": "Zone updated successfully.", "data": serializer.data},
+                status=status.HTTP_200_OK,
+            )
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    obj.delete()
+    return Response({"message": "Zone deleted successfully."}, status=status.HTTP_200_OK)
+
+
+# ==========================================
+# SECTOR  (filter by ?zone=<id>)
+# ==========================================
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def sector_list_create(request):
+    if request.method == 'GET':
+        qs = Sector.objects.filter(is_active=True).select_related('zone')
+        zone = request.query_params.get('zone')
+        if zone:
+            qs = qs.filter(zone_id=zone)
+        serializer = SectorSerializer(qs, many=True, context={'request': request})
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    serializer = SectorSerializer(data=request.data, context={'request': request})
+    if serializer.is_valid():
+        serializer.save()
+        return Response(
+            {"message": "Sector created successfully.", "data": serializer.data},
+            status=status.HTTP_201_CREATED,
+        )
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def sector_detail(request, pk):
+    try:
+        obj = Sector.objects.select_related('zone').get(pk=pk)
+    except Sector.DoesNotExist:
+        return Response({"error": "Sector not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if request.method == 'GET':
+        return Response(SectorSerializer(obj, context={'request': request}).data)
+
+    if request.method in ('PUT', 'PATCH'):
+        partial = request.method == 'PATCH'
+        serializer = SectorSerializer(
+            obj, data=request.data, partial=partial, context={'request': request}
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response(
+                {"message": "Sector updated successfully.", "data": serializer.data},
+                status=status.HTTP_200_OK,
+            )
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    obj.delete()
+    return Response({"message": "Sector deleted successfully."}, status=status.HTTP_200_OK)
+
+
+# ==========================================
+# OWNERSHIP
+# ==========================================
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def ownership_list_create(request):
+    if request.method == 'GET':
+        qs = Ownership.objects.filter(is_active=True)
+        search = request.query_params.get('search')
+        if search:
+            qs = qs.filter(name__icontains=search)
+        serializer = OwnershipSerializer(qs, many=True, context={'request': request})
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    serializer = OwnershipSerializer(data=request.data, context={'request': request})
+    if serializer.is_valid():
+        serializer.save()
+        return Response(
+            {"message": "Ownership created successfully.", "data": serializer.data},
+            status=status.HTTP_201_CREATED,
+        )
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def ownership_detail(request, pk):
+    try:
+        obj = Ownership.objects.get(pk=pk)
+    except Ownership.DoesNotExist:
+        return Response({"error": "Ownership not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if request.method == 'GET':
+        return Response(OwnershipSerializer(obj, context={'request': request}).data)
+
+    if request.method in ('PUT', 'PATCH'):
+        partial = request.method == 'PATCH'
+        serializer = OwnershipSerializer(
+            obj, data=request.data, partial=partial, context={'request': request}
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response(
+                {"message": "Ownership updated successfully.", "data": serializer.data},
+                status=status.HTTP_200_OK,
+            )
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    obj.delete()
+    return Response({"message": "Ownership deleted successfully."}, status=status.HTTP_200_OK)
+
+
+
+
+# Crm Agent Listing 
+##################
+
+logger = logging.getLogger(__name__)
+
+
+def _parse_date(value):
+    """Parse 'YYYY-MM-DD' -> date, or return None on empty/invalid."""
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        return None
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def agent_listings_zone_summary(request):
+    """
+    Dashboard preview: total sales_no & rent_no per zone,
+    optionally filtered by a date range.
+
+    Query params:
+      • date_from=YYYY-MM-DD  → include listings with date_from >= this
+      • date_to=YYYY-MM-DD    → include listings with date_to   <= this
+      • zone=Marina           → optional exact zone filter
+
+    Response shape:
+      {
+        "overall": {"sales_total": N, "rent_total": N, "listings": N},
+        "zones": [
+          {"zone": "Marina Square", "sales_total": 12, "rent_total": 5, "listings": 4},
+          ...
+        ],
+        "filters": {"date_from": "...", "date_to": "...", "zone": "..."}
+      }
+    """
+
+    date_from = _parse_date(request.query_params.get("date_from"))
+    date_to   = _parse_date(request.query_params.get("date_to"))
+    zone      = (request.query_params.get("zone") or "").strip()
+
+    qs = CrmAgentListing.objects.all()
+
+    # ---- Date range filter ----
+    # Include a listing if its start date is >= date_from
+    if date_from:
+        qs = qs.filter(date_from__gte=date_from)
+    # Include a listing if its end date is <= date_to
+    if date_to:
+        qs = qs.filter(date_to__lte=date_to)
+
+    # ---- Optional zone filter ----
+    if zone:
+        qs = qs.filter(zone__iexact=zone)
+
+    # ---- Per-zone aggregation ----
+    # Coalesce handles rows where sales_no / rent_no are NULL
+    zones_qs = (
+        qs.values("zone")
+        .annotate(
+            sales_total=Coalesce(Sum("sales_no"), 0),
+            rent_total=Coalesce(Sum("rent_no"), 0),
+            listings=Count("id"),
+        )
+        .order_by("-sales_total", "-rent_total")
+    )
+
+    zones_list = [
+        {
+            "zone": row["zone"] or "(No Zone)",
+            "sales_total": row["sales_total"] or 0,
+            "rent_total": row["rent_total"] or 0,
+            "listings": row["listings"],
+        }
+        for row in zones_qs
+    ]
+
+    # ---- Overall totals ----
+    overall = qs.aggregate(
+        sales_total=Coalesce(Sum("sales_no"), 0),
+        rent_total=Coalesce(Sum("rent_no"), 0),
+        listings=Count("id"),
+    )
+
+    return Response(
+        {
+            "overall": {
+                "sales_total": overall["sales_total"] or 0,
+                "rent_total": overall["rent_total"] or 0,
+                "listings": overall["listings"] or 0,
+            },
+            "zones": zones_list,
+            "filters": {
+                "date_from": date_from.isoformat() if date_from else None,
+                "date_to": date_to.isoformat() if date_to else None,
+                "zone": zone or None,
+            },
+        },
+        status=status.HTTP_200_OK,
+    )
+
+# ============================================================
+# Pagination
+# ============================================================
+class AgentListingPagination(PageNumberPagination):
+    page_size = 50
+    page_size_query_param = "page_size"
+    max_page_size = 500
+
+
+# ============================================================
+# Base queryset — shared by all views
+# ============================================================
+def _agent_listing_qs():
+    return CrmAgentListing.objects.select_related(
+        "created_by__user",
+        "listing_source__user",
+    )
+
+
+# ============================================================
+# LIST
+# GET /api/agent-listings/
+# ============================================================
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def get_all_agent_listings(request):
+    qs = _agent_listing_qs().order_by("-created_at")
+
+    # Optional search (?search=...) across key text fields
+    search = request.query_params.get("search", "").strip()
+    if search:
+        qs = qs.filter(
+            Q(title__icontains=search)
+            | Q(zone__icontains=search)
+            | Q(owner_phone__icontains=search)
+            | Q(location_text__icontains=search)
+        )
+
+    # Optional filter by offer (?property_offer=sale|rent|rent_and_sale)
+    offer = request.query_params.get("property_offer", "").strip()
+    if offer:
+        qs = qs.filter(property_offer=offer)
+
+    paginator = AgentListingPagination()
+    page = paginator.paginate_queryset(qs, request)
+
+    serializer = CrmAgentListingSerializer(page, many=True)
+    return Response(
+        {
+            "count": paginator.page.paginator.count,
+            "page": paginator.page.number,
+            "page_size": paginator.get_page_size(request),
+            "total_pages": paginator.page.paginator.num_pages,
+            "next": paginator.get_next_link(),
+            "previous": paginator.get_previous_link(),
+            "listings": serializer.data,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+
+# ============================================================
+# CREATE
+# POST /api/agent-listings/create/
+# ============================================================
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def create_agent_listing(request):
+    profile = getattr(request.user, "profile", None)
+    if not profile:
+        return Response(
+            {"message": "Your account is not linked to a Profile. Contact admin."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    # Normalize to a plain dict so the serializer's to_internal_value
+    # can mutate it freely (QueryDict is immutable).
+    data = request.data.dict() if hasattr(request.data, "dict") else dict(request.data)
+
+    # Auto-fill created_by from the logged-in user's Profile
+    # (Frontend can still send `user.id` for listing_source — the serializer
+    #  translates it to the correct Profile.id via to_internal_value.)
+    if not data.get("created_by"):
+        data["created_by"] = profile.id
+
+    serializer = CrmAgentListingSerializer(
+        data=data,
+        context={"request": request},
+    )
+
+    if not serializer.is_valid():
+        logger.warning(
+            "create_agent_listing validation failed: %s", serializer.errors
+        )
+        return Response(
+            {"message": "Failed to create listing.", "errors": serializer.errors},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    listing = serializer.save()
+
+    return Response(
+        {
+            "message": "Listing created successfully.",
+            "listing": CrmAgentListingSerializer(
+                listing, context={"request": request}
+            ).data,
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+# ============================================================
+# UPDATE
+# PUT / PATCH /api/agent-listings/<pk>/update/
+# ============================================================
+@api_view(["PUT", "PATCH"])
+@permission_classes([IsAuthenticated])
+def update_agent_listing(request, pk):
+    listing = get_object_or_404(_agent_listing_qs(), pk=pk)
+
+    # Same normalization — to_internal_value can mutate freely
+    data = request.data.dict() if hasattr(request.data, "dict") else dict(request.data)
+
+    partial = request.method == "PATCH"
+
+    serializer = CrmAgentListingSerializer(
+        listing,
+        data=data,
+        partial=partial,
+        context={"request": request},
+    )
+
+    if not serializer.is_valid():
+        logger.warning(
+            "update_agent_listing validation failed (id=%s): %s",
+            pk,
+            serializer.errors,
+        )
+        return Response(
+            {"message": "Failed to update listing.", "errors": serializer.errors},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    listing = serializer.save()
+
+    return Response(
+        {
+            "message": "Listing updated successfully.",
+            "listing": CrmAgentListingSerializer(
+                listing, context={"request": request}
+            ).data,
+        },
+        status=status.HTTP_200_OK,
+    )
+
     
+# ============================================================
+# DELETE
+# DELETE /api/agent-listings/<pk>/delete/
+# ============================================================
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def delete_agent_listing(request, pk):
+    listing = get_object_or_404(_agent_listing_qs(), pk=pk)
+    listing.delete()
+    return Response(
+        {"message": "Listing deleted successfully."},
+        status=status.HTTP_200_OK,
+    )
 
 ##################
 # CRM Listing Parent and Child images
@@ -6544,227 +8027,829 @@ def _apply_listing_filters(queryset, request):
 # ==========================================
 # CRM LISTING VIEWS
 # ==========================================
-# ---------- CREATE ----------
+# ---------- Two Separate Fetch Views ----------
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 @parser_classes([MultiPartParser, FormParser])
 def listing_create(request):
-    payload = _clean_payload(request.data)
-    
-    # ✅ Force default status to 'draft' if not provided
-    if 'status' not in payload or not payload['status']:
-        payload['status'] = 'draft'
+    """
+    Create a new CRM listing.
 
-    serializer = CrmListingSerializer(data=payload)
-    if serializer.is_valid():
-        # ✅ Auto-assign created_by so they can see it in "My Listings"
-        profile = getattr(request.user, 'profile', None)
-        listing = serializer.save(created_by=profile)
+    - Accepts multipart/form-data (so gallery images can be uploaded).
+    - Forces `property_status` to `draft` when not supplied.
+    - Auto-assigns `created_by` / `updated_by` to the authenticated user.
+    - Creates the gallery images in the same request.
 
-        # Handle images
-        images = request.FILES.getlist('gallery_images')
-        for image in images:
-            ListingImage.objects.create(listing=listing, image=image)
+    New follow-up fields (need_followup / owner_followup_date /
+    followup_remaining_days) are handled entirely by the serializer:
+      - `followup_remaining_days` is a read-only computed property.
+      - `need_followup` defaults to True in the model.
+      - `owner_followup_date` is validated against `need_followup`.
+    """
 
-        return Response(
-            {
-                "message": "Listing created successfully.",
-                "data": CrmListingSerializer(listing).data,
-            },
-            status=status.HTTP_201_CREATED,
+    profile = getattr(request.user, "profile", None)
+
+    # The model uses `property_status`, not `status`. Normalize the
+    # incoming payload so the frontend can keep sending either name.
+    data = request.data.copy()
+
+    if not data.get("property_status"):
+        data["property_status"] = data.get("status") or "draft"
+
+    # Strip fields the serializer must not validate directly:
+    #   - "status":        alias already mapped to property_status
+    #   - "gallery_images": file list, handled via request.FILES below
+    #   - "followup_remaining_days": computed read-only property
+    data.pop("status", None)
+    data.pop("gallery_images", None)
+    data.pop("followup_remaining_days", None)
+
+    # Normalize empty-string follow-up inputs so DRF's field parsers
+    # don't choke (an empty "" is not a valid datetime).
+    if data.get("owner_followup_date") == "":
+        data["owner_followup_date"] = None
+
+    if data.get("need_followup") in ("", None):
+        # Explicit None from the client -> fall back to the model default.
+        data.pop("need_followup", None)
+
+    serializer = CrmListingSerializer(
+        data=data,
+        context={"request": request},
+    )
+
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    # Save the listing with audit fields assigned.
+    listing = serializer.save(
+        created_by=profile,
+        updated_by=profile,
+    )
+
+    # Handle gallery images (many files under "gallery_images").
+    images = request.FILES.getlist("gallery_images")
+    for image in images:
+        ListingImage.objects.create(listing=listing, image=image)
+
+    # Re-serialize so the response includes gallery_images, file URLs,
+    # nested FK objects, and the computed followup_remaining_days.
+    return Response(
+        {
+            "message": "Listing created successfully.",
+            "data": CrmListingSerializer(
+                listing,
+                context={"request": request},
+            ).data,
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+##############################
+# Fetching Filtering Helper
+
+# ---------------------------------------------------------------------------
+# Filter helper
+# ---------------------------------------------------------------------------
+
+def _apply_filter_bar(queryset, request):
+    """
+    Apply the frontend filter bar logic. Works on any base queryset
+    (all listings or my listings) so both views behave identically.
+
+    Supported `?filter=` values:
+        Status:    draft | live | sold | rented | under_mou | under_reservation
+        Offer:     sale | rent | rent_and_sale
+        Category:  residential | commercial | agricultural | industrial | investment
+        Booleans:  hot_deal | marketing | confirmed | property_finder
+        Follow-up: followup_due | followup_overdue
+                   followup_this_week | followup_upcoming
+
+    Additional direct params:
+        ?need_followup=true|false   (boolean toggle, combinable with `filter`)
+    """
+    filter_type = request.query_params.get("filter")
+    today = timezone.localdate()
+
+    if filter_type == "draft":
+        # Draft means: explicit draft OR status not set yet.
+        queryset = queryset.filter(
+            Q(property_status="draft") | Q(property_status__isnull=True)
+        )
+    elif filter_type == "live":
+        queryset = queryset.filter(property_status__iexact="live")
+    elif filter_type == "sold":
+        queryset = queryset.filter(property_status__iexact="sold")
+    elif filter_type == "rented":
+        queryset = queryset.filter(property_status__iexact="rented")
+    elif filter_type == "under_mou":
+        queryset = queryset.filter(property_status__iexact="under_mou")
+    elif filter_type == "under_reservation":
+        queryset = queryset.filter(property_status__iexact="under_reservation")
+
+    # Offer filters (sale / rent / rent_and_sale)
+    elif filter_type == "sale":
+        queryset = queryset.filter(property_offer__iexact="sale")
+    elif filter_type == "rent":
+        queryset = queryset.filter(property_offer__iexact="rent")
+    elif filter_type == "rent_and_sale":
+        queryset = queryset.filter(property_offer__iexact="rent_and_sale")
+
+    # Category filters
+    elif filter_type == "residential":
+        queryset = queryset.filter(property_category__iexact="residential")
+    elif filter_type == "commercial":
+        queryset = queryset.filter(property_category__iexact="commercial")
+    elif filter_type == "agricultural":
+        queryset = queryset.filter(property_category__iexact="agricultural")
+    elif filter_type == "industrial":
+        queryset = queryset.filter(property_category__iexact="industrial")
+    elif filter_type == "investment":
+        queryset = queryset.filter(property_category__iexact="investment")
+
+    # Booleans
+    elif filter_type == "hot_deal":
+        queryset = queryset.filter(hot_deal=True)
+    elif filter_type == "marketing":
+        queryset = queryset.filter(marketing=True)
+    elif filter_type == "confirmed":
+        queryset = queryset.filter(confirmed=True)
+    elif filter_type == "property_finder":
+        queryset = queryset.filter(property_finder=True)
+
+    # NEW — follow-up filters
+    elif filter_type == "followup_due":
+        queryset = queryset.filter(
+            need_followup=True,
+            owner_followup_date__date=today,
+        )
+    elif filter_type == "followup_overdue":
+        queryset = queryset.filter(
+            need_followup=True,
+            owner_followup_date__date__lt=today,
+        )
+    elif filter_type == "followup_this_week":
+        week_ahead = today + timedelta(days=7)
+        queryset = queryset.filter(
+            need_followup=True,
+            owner_followup_date__date__range=(today, week_ahead),
+        )
+    elif filter_type == "followup_upcoming":
+        queryset = queryset.filter(
+            need_followup=True,
+            owner_followup_date__date__gt=today,
         )
 
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    # Direct boolean toggle: ?need_followup=true/false
+    # Works alongside `?filter=` — e.g. `?filter=live&need_followup=true`
+    need_followup_param = request.query_params.get("need_followup")
+    if need_followup_param in ("true", "false"):
+        queryset = queryset.filter(
+            need_followup=(need_followup_param == "true")
+        )
 
-# ---------- LIST ----------
-# @api_view(['GET'])
-# @permission_classes([IsAuthenticated])
-# def listing_list(request):
-#     queryset = CrmListing.objects.all().order_by('-created_at')
-#     queryset = _apply_listing_filters(queryset, request)
-    
-#     serializer = CrmListingSerializer(queryset, many=True)
-#     return Response(serializer.data, status=status.HTTP_200_OK)
-
-# It checks if the logged-in user is an admin or manager. If they are not, 
-# it filters the listings to only show the ones where created_by matches the user's profile.
+    return queryset
 
 
-@api_view(['GET'])
+def _get_user_profile(request):
+    """Safe access to the authenticated user's profile."""
+    return getattr(request.user, "profile", None)
+
+
+def _get_user_role(profile):
+    """Safe access to the user role as a lowercase string."""
+    role = getattr(profile, "role", "user") if profile else "user"
+    return str(role).lower()
+
+
+# ---------------------------------------------------------------------------
+# View 1 — get_all_listing
+# ---------------------------------------------------------------------------
+
+@api_view(["GET"])
 @permission_classes([IsAuthenticated])
-def listing_list(request):
-    # 1. Start with all objects
-    queryset = CrmListing.objects.all().order_by('-created_at')
-    
-    # 2. Check User Role
-    user_profile = getattr(request.user, 'profile', None)
-    user_role = getattr(user_profile, 'role', 'user') if user_profile else 'user'
-    user_role = str(user_role).lower()
+def get_all_listing(request):
+    """
+    Preview / browse ALL listings.
 
-    # 3. Apply Role-based filtering
-    if user_role not in ['admin', 'manager']:
-        # ✅ Regular users only see listings they created
-        queryset = queryset.filter(created_by=user_profile)
-        
-    # 4. Apply search filters (if you have any text search)
-    queryset = _apply_listing_filters(queryset, request) # Assuming this is defined elsewhere
+    Any authenticated user (regardless of role) can fetch and view
+    every listing. Use `get_my_listing` to see only listings the
+    current user created.
 
-    # ✅ 5. Apply Frontend Filter Bar logic
-    filter_type = request.query_params.get('filter')
-    
-    if filter_type == 'draft':
-        # Handles 'draft' string or null
-        queryset = queryset.filter(Q(property_status='draft') | Q(property_status__isnull=True))
-        
-    elif filter_type == 'live':
-        queryset = queryset.filter(property_status__iexact='live')
-        
-    elif filter_type == 'sale':
-        # ✅ Updated to use property_offer
-        queryset = queryset.filter(property_offer__iexact='sale')
-        
-    elif filter_type == 'rent':
-        # ✅ Updated to use property_offer
-        queryset = queryset.filter(property_offer__iexact='rent')
-        
-    elif filter_type == 'hot_deal':
-        queryset = queryset.filter(hot_deal=True)
-    
-    # 6. Return response
-    serializer = CrmListingSerializer(queryset, many=True, context={'request': request})
+    Query params:
+        ?filter=draft|live|sold|rented|under_mou|under_reservation
+                |sale|rent|rent_and_sale
+                |residential|commercial|agricultural|industrial|investment
+                |hot_deal|marketing|confirmed|property_finder
+                |followup_due|followup_overdue|followup_this_week|followup_upcoming
+        ?need_followup=true|false   (combinable with `filter`)
+    """
+    queryset = (
+        CrmListing.objects
+        # select_related: serializer touches all of these per row.
+        # Without it, each row triggers ~10 extra queries.
+        .select_related(
+            "created_by",
+            "updated_by",
+            "listing_owner",
+            "listing_source",
+            "ad_zone",
+            "area",
+            "zone",
+            "sector",
+            "ownership",
+        )
+        # prefetch_related: reverse FK, needs its own query.
+        .prefetch_related("gallery_images")
+        .order_by("-created_at")
+    )
+
+    # Apply the frontend filter bar (no role-based row filtering here —
+    # every authenticated user sees every listing on this endpoint).
+    queryset = _apply_filter_bar(queryset, request)
+
+    serializer = CrmListingSerializer(
+        queryset,
+        many=True,
+        context={"request": request},
+    )
     return Response(serializer.data, status=status.HTTP_200_OK)
 
-    
+
+# ---------------------------------------------------------------------------
+# View 2 — get_my_listing
+# ---------------------------------------------------------------------------
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def get_my_listing(request):
+    """
+    Listings created by the authenticated user only.
+
+    Equivalent to:
+        CrmListing.objects.filter(created_by=request.user.profile)
+
+    - If the user has no profile, returns an empty list (not an error).
+    - Same filter-bar query params as get_all_listing, including the
+      follow-up filters (followup_due, followup_overdue, ...).
+    """
+    user_profile = _get_user_profile(request)
+
+    # No profile -> no listings. Returning [] is friendlier than a 403
+    # because the client can still render the empty state.
+    if not user_profile:
+        return Response([], status=status.HTTP_200_OK)
+
+    queryset = (
+        CrmListing.objects
+        .filter(created_by=user_profile)
+        .select_related(
+            "created_by",
+            "updated_by",
+            "listing_owner",
+            "listing_source",
+            "ad_zone",
+            "area",
+            "zone",
+            "sector",
+            "ownership",
+        )
+        .prefetch_related("gallery_images")
+        .order_by("-created_at")
+    )
+
+    # Apply the same filter bar as the "all listings" view
+    queryset = _apply_filter_bar(queryset, request)
+
+    serializer = CrmListingSerializer(
+        queryset,
+        many=True,
+        context={"request": request},
+    )
+    return Response(serializer.data, status=status.HTTP_200_OK)
+
 # ---------- DETAIL ----------
+# @api_view(['GET'])
+# @permission_classes([IsAuthenticated])
+# def listing_detail(request, pk):
+#     try:
+#         obj = CrmListing.objects.get(pk=pk)
+#     except CrmListing.DoesNotExist:
+#         return Response({"error": "Listing not found."}, status=status.HTTP_404_NOT_FOUND)
+        
+#     serializer = CrmListingSerializer(obj)
+#     return Response(serializer.data, status=status.HTTP_200_OK)
+
+# Yes — it needs a small but important update. Your version works, but it's missing context={"request": request}, which means the response will not include absolute file URLs (title_deed_url, cover_image_url) and nested detail objects that depend on the request.
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def listing_detail(request, pk):
+    """
+    Retrieve a single CRM listing by ID.
+
+    Any authenticated user can view any listing (same rule as
+    `get_all_listing`). To see only listings they own, the frontend
+    should use `get_my_listing` for the list view.
+    """
     try:
-        obj = CrmListing.objects.get(pk=pk)
+        obj = (
+            CrmListing.objects
+            .select_related(
+                "created_by",
+                "updated_by",
+                "listing_owner",
+                "listing_source",
+                "ad_zone",
+                "area",
+                "zone",
+                "sector",
+                "ownership",
+            )
+            .prefetch_related("gallery_images")
+            .get(pk=pk)
+        )
     except CrmListing.DoesNotExist:
-        return Response({"error": "Listing not found."}, status=status.HTTP_404_NOT_FOUND)
-        
-    serializer = CrmListingSerializer(obj)
+        return Response(
+            {"error": "Listing not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    serializer = CrmListingSerializer(
+        obj,
+        context={"request": request},
+    )
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 
-# ---------- UPDATE ----------
-# @api_view(['PUT', 'PATCH'])
-# @permission_classes([IsAuthenticated])
-# @parser_classes([MultiPartParser, FormParser])
-# def listing_update(request, pk):
-#     try:
-#         listing = CrmListing.objects.get(pk=pk)
-#     except CrmListing.DoesNotExist:
-#         return Response({"error": "Listing not found."}, status=status.HTTP_404_NOT_FOUND)
 
-#     payload = _clean_payload(request.data)
-#     partial = request.method == 'PATCH'
-    
-#     serializer = CrmListingSerializer(listing, data=payload, partial=partial)
-#     if serializer.is_valid():
-#         profile = getattr(request.user, 'profile', None)
-#         serializer.save(updated_by=profile)
+# ---------------------------------------------------------------------------
+# Payload normalizer
+# ---------------------------------------------------------------------------
 
-#         # ✅ Handle adding NEW images if they were uploaded
-#         images = request.FILES.getlist('gallery_images')
-#         for image in images:
-#             ListingImage.objects.create(listing=listing, image=image)
-
-#         return Response(
-#             {
-#                 "message": "Listing updated successfully.",
-#                 "data": CrmListingSerializer(listing).data,
-#             },
-#             status=status.HTTP_200_OK,
-#         )
-
-#     print("Listing update validation errors:", serializer.errors)
-#     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-
-# (Assuming you already have this helper function above your views)
 def _clean_payload(data):
-    """Normalize empty strings to None to prevent validation errors."""
+    """
+    Normalize empty strings to None so DRF's type validators
+    don't choke on "" for DateField / DateTimeField / DecimalField.
+
+    NOTE: `data` for multipart is a QueryDict (immutable).
+    We return a plain dict — safe to pass to the serializer as long
+    as we don't rely on `request.FILES` afterwards (we read files
+    separately via request.FILES).
+    """
+    NUMERIC_OR_DATE = {
+        # Dates / datetimes
+        "issue_expiry",
+        "owner_followup_date",   # NEW — empty string is not a valid datetime
+        # Decimals / integers
+        "sale_price", "sale_price_sqft", "service_charge",
+        "rent_price", "rent_price_yearly",
+        "bedrooms", "bathrooms", "parking",
+    }
+
     cleaned = data.copy()
     for key, value in cleaned.items():
-        if value == "":
-            # ✅ Dates and numbers must be None (null), not empty strings
-            if key in ["issue_expiry", "sale_price", "sale_price_sqft", "service_charge", "rent_price", "rent_price_yearly"]:
-                cleaned[key] = None
+        if value == "" and key in NUMERIC_OR_DATE:
+            cleaned[key] = None
     return cleaned
 
-@api_view(['PUT', 'PATCH'])
+
+# ---------------------------------------------------------------------------
+# UPDATE
+# ---------------------------------------------------------------------------
+
+@api_view(["PUT", "PATCH"])
 @permission_classes([IsAuthenticated])
 @parser_classes([MultiPartParser, FormParser])
 def listing_update(request, pk):
+    """
+    Update a listing (PUT = full, PATCH = partial).
+
+    - Accepts multipart/form-data so files can be replaced.
+    - Auto-sets `updated_by` to the authenticated user.
+    - Adds any new `gallery_images` files uploaded with the request.
+    - Does NOT replace existing gallery images — use
+      `listing_image_delete` to remove individual images.
+
+    Follow-up fields:
+      - `need_followup` and `owner_followup_date` are writable.
+      - `followup_remaining_days` is a computed, read-only property
+        and is stripped from the payload before validation.
+    """
     try:
         listing = CrmListing.objects.get(pk=pk)
     except CrmListing.DoesNotExist:
-        return Response({"error": "Listing not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(
+            {"error": "Listing not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
 
-    # 1. Clean the incoming FormData (multipart/form-data)
+    partial = request.method == "PATCH"
+
+    # request.data is a QueryDict (immutable) for multipart — copy it,
+    # normalize empty numeric/date/datetime strings to None.
     payload = _clean_payload(request.data)
-    partial = request.method == 'PATCH'
-    
-    # 2. Validate and Save
-    serializer = CrmListingSerializer(listing, data=payload, partial=partial)
-    
-    if serializer.is_valid():
-        profile = getattr(request.user, 'profile', None)
-        # ✅ Save and automatically set updated_by
-        serializer.save(updated_by=profile)
 
-        # ✅ Handle adding NEW gallery images if they were uploaded
-        images = request.FILES.getlist('gallery_images')
-        for image in images:
-            ListingImage.objects.create(listing=listing, image=image)
+    # Strip fields the serializer must not validate directly:
+    #   - "gallery_images":         file list, handled via request.FILES
+    #   - "followup_remaining_days": computed read-only property
+    payload.pop("gallery_images", None)
+    payload.pop("followup_remaining_days", None)
 
+    # Normalize the `status` alias to `property_status` if the frontend
+    # still sends the old name.
+    if "status" in payload and not payload.get("property_status"):
+        payload["property_status"] = payload.pop("status")
+    else:
+        payload.pop("status", None)
+
+    # Normalize an empty `need_followup` string (multipart quirk).
+    # If the client sends "" we drop the key so the instance's
+    # existing value is kept on PATCH.
+    if payload.get("need_followup") == "":
+        payload.pop("need_followup", None)
+
+    serializer = CrmListingSerializer(
+        listing,
+        data=payload,
+        partial=partial,
+        context={"request": request},
+    )
+
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    profile = getattr(request.user, "profile", None)
+    listing = serializer.save(updated_by=profile)
+
+    # Handle newly uploaded gallery images (append, not replace).
+    images = request.FILES.getlist("gallery_images")
+    for image in images:
+        ListingImage.objects.create(listing=listing, image=image)
+
+    return Response(
+        {
+            "message": "Listing updated successfully.",
+            "data": CrmListingSerializer(
+                listing,
+                context={"request": request},
+            ).data,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+# ---------------------------------------------------------------------------
+# DELETE (listing)
+# ---------------------------------------------------------------------------
+
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def listing_delete(request, pk):
+    """
+    Delete a listing and every related row (gallery images cascade).
+
+    IMPORTANT: Django's cascade deletes the DB rows but NOT the files
+    on disk. We must delete each file manually before the row disappears,
+    otherwise the media storage accumulates orphaned files forever.
+    """
+    try:
+        obj = (
+            CrmListing.objects
+            .select_related("listing_owner")
+            .prefetch_related("gallery_images")
+            .get(pk=pk)
+        )
+    except CrmListing.DoesNotExist:
+        return Response(
+            {"error": "Listing not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    # 1. Delete FileField / ImageField files on disk BEFORE the rows
+    if obj.title_deed:
+        obj.title_deed.delete(save=False)
+    if obj.cover_image:
+        obj.cover_image.delete(save=False)
+    if obj.video_1:
+        obj.video_1.delete(save=False)
+    if obj.video_2:
+        obj.video_2.delete(save=False)
+
+    # 2. Delete each gallery image file on disk
+    for img in obj.gallery_images.all():
+        if img.image:
+            img.image.delete(save=False)
+
+    # 3. Delete the DB row (cascades to ListingImage rows)
+    obj.delete()
+
+    return Response(
+        {"message": "Listing deleted successfully."},
+        status=status.HTTP_200_OK,
+    )
+
+# ---------------------------------------------------------------------------
+# DELETE (single gallery image)
+# ---------------------------------------------------------------------------
+
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def listing_image_delete(request, pk):
+    """
+    Delete a single gallery image.
+    Removes both the file on disk and the DB row.
+    """
+    try:
+        image = ListingImage.objects.select_related("listing").get(pk=pk)
+    except ListingImage.DoesNotExist:
+        return Response(
+            {"error": "Image not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    # Delete the physical file first, then the DB row.
+    if image.image:
+        image.image.delete(save=False)
+
+    image.delete()
+
+    return Response(
+        {"message": "Image deleted successfully."},
+        status=status.HTTP_200_OK,
+    )
+
+# Listing Dashboard
+
+
+# ---------------------------------------------------------------------------
+# Shared count builder
+# ---------------------------------------------------------------------------
+
+def _build_listing_counts(queryset):
+    """
+    Return a dict of counts grouped by the dashboard categories.
+
+    Each key maps to a `CrmListing` filter:
+      - status           -> property_status
+      - offer            -> property_offer
+      - category         -> property_category
+      - draft bucket     -> explicit 'draft' OR property_status IS NULL
+
+    Runs in ONE aggregate query (no per-key DB round trips).
+    """
+    agg = queryset.aggregate(
+        # Status buckets
+        draft=Count(
+            "id",
+            filter=Q(property_status="draft") | Q(property_status__isnull=True),
+        ),
+        live=Count("id", filter=Q(property_status="live")),
+
+        # Offer buckets
+        sale=Count("id", filter=Q(property_offer="sale")),
+        rent=Count("id", filter=Q(property_offer="rent")),
+        rent_and_sale=Count("id", filter=Q(property_offer="rent_and_sale")),
+
+        # Category buckets
+        residential=Count("id", filter=Q(property_category="residential")),
+        commercial=Count("id", filter=Q(property_category="commercial")),
+        agricultural=Count("id", filter=Q(property_category="agricultural")),
+        industrial=Count("id", filter=Q(property_category="industrial")),
+        investment=Count("id", filter=Q(property_category="investment")),
+
+        # Grand total (handy for card headers)
+        total=Count("id"),
+    )
+
+    # Shape the response so the frontend can iterate instead of
+    # hard-coding keys. Order matches the frontend filter bar.
+    return {
+        "total": agg["total"],
+
+        "status": {
+            "draft": agg["draft"],
+            "live": agg["live"],
+        },
+
+        "offer": {
+            "sale": agg["sale"],
+            "rent": agg["rent"],
+            "rent_and_sale": agg["rent_and_sale"],
+        },
+
+        "category": {
+            "residential": agg["residential"],
+            "commercial": agg["commercial"],
+            "agricultural": agg["agricultural"],
+            "industrial": agg["industrial"],
+            "investment": agg["investment"],
+        },
+    }
+
+
+def _get_user_profile(request):
+    return getattr(request.user, "profile", None)
+
+
+# ---------------------------------------------------------------------------
+# Dashboard — my listings
+# ---------------------------------------------------------------------------
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def dashboard_my_listing(request):
+    """
+    Dashboard counts for listings created by the logged-in user.
+
+    Equivalent to:
+        CrmListing.objects.filter(created_by=request.user.profile)
+
+    - Returns zero counts if the user has no profile.
+    - Same filter-bar query params as `get_my_listing`
+      (e.g. `?filter=draft` narrows the whole dashboard to drafts).
+    """
+    user_profile = _get_user_profile(request)
+
+    if not user_profile:
+        # Zero-shape response so the frontend can render without
+        # special-casing "no profile".
         return Response(
             {
-                "message": "Listing updated successfully.",
-                "data": CrmListingSerializer(listing).data,
+                "total": 0,
+                "status": {"draft": 0, "live": 0},
+                "offer":  {"sale": 0, "rent": 0, "rent_and_sale": 0},
+                "category": {
+                    "residential": 0, "commercial": 0,
+                    "agricultural": 0, "industrial": 0, "investment": 0,
+                },
             },
             status=status.HTTP_200_OK,
         )
 
-    # ❌ If we reach here, validation failed. Print the exact error.
-    print("❌ Listing update validation errors:", serializer.errors)
-    
-    # Return the exact errors to the frontend so it can display the toast
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    queryset = CrmListing.objects.filter(created_by=user_profile)
+
+    # Reuse the same filter bar so dashboard cards stay consistent
+    # with the list view when a filter is active.
+    queryset = _apply_filter_bar(queryset, request)
+
+    return Response(
+        _build_listing_counts(queryset),
+        status=status.HTTP_200_OK,
+    )
 
 
-# ---------- DELETE ----------
-@api_view(['DELETE'])
+# ---------------------------------------------------------------------------
+# Dashboard — all listings
+# ---------------------------------------------------------------------------
+
+@api_view(["GET"])
 @permission_classes([IsAuthenticated])
-def listing_delete(request, pk):
-    try:
-        obj = CrmListing.objects.get(pk=pk)
-    except CrmListing.DoesNotExist:
-        return Response({"error": "Listing not found."}, status=status.HTTP_404_NOT_FOUND)
-    
-    # Note: Because ListingImage has on_delete=models.CASCADE, 
-    # deleting the listing will automatically delete its images from the DB.
-    obj.delete()
-    return Response({"message": "Listing deleted successfully."}, status=status.HTTP_200_OK)
+def dashboard_all_listing(request):
+    """
+    Dashboard counts across ALL listings.
+
+    Same shape and rules as `dashboard_my_listing`, but no
+    `created_by` filter — every authenticated user can see the
+    global counts (matches `get_all_listing`).
+    """
+    queryset = CrmListing.objects.all()
+
+    # Same filter-bar query params as `get_all_listing`
+    queryset = _apply_filter_bar(queryset, request)
+
+    return Response(
+        _build_listing_counts(queryset),
+        status=status.HTTP_200_OK,
+    )
 
 
-# ==========================================
-# LISTING IMAGE VIEWS
-# ==========================================
 
-# ---------- DELETE SINGLE IMAGE ----------
-@api_view(['DELETE'])
+#####################
+# Interviews
+#####################
+
+# ---------------------------------------------------------------------------
+# LIST
+# ---------------------------------------------------------------------------
+
+@api_view(["GET"])
 @permission_classes([IsAuthenticated])
-def listing_image_delete(request, pk):
+def interviews_list(request):
+    """
+    List all interviews.
+
+    Query params (optional):
+        ?filter=followup_due|followup_overdue|excluded|active
+        ?search=<candidate or contact text>
+    """
+    queryset = Interviews.objects.all()
+
+    filter_type = request.query_params.get("filter")
+    if filter_type == "followup_due":
+        queryset = queryset.filter(
+            followup=True,
+            followup_date=timezone.localdate(),
+        )
+    elif filter_type == "followup_overdue":
+        queryset = queryset.filter(
+            followup=True,
+            followup_date__lt=timezone.localdate(),
+        )
+    elif filter_type == "excluded":
+        queryset = queryset.filter(exclude=True)
+    elif filter_type == "active":
+        queryset = queryset.filter(exclude=False)
+
+    search = request.query_params.get("search")
+    if search:
+        queryset = queryset.filter(
+            Q(candidate__icontains=search)
+            | Q(candidate_contact__icontains=search)
+        )
+
+    serializer = InterviewsSerializer(queryset, many=True, context={"request": request})
+    return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+# ---------------------------------------------------------------------------
+# CREATE
+# ---------------------------------------------------------------------------
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def interviews_create(request):
+    """
+    Create a new interview.
+
+    Accepts JSON or multipart/form-data.
+    """
+    serializer = InterviewsSerializer(data=request.data, context={"request": request})
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    interview = serializer.save()
+    return Response(
+        {
+            "message": "Interview created successfully.",
+            "data": InterviewsSerializer(interview, context={"request": request}).data,
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+# ---------------------------------------------------------------------------
+# UPDATE
+# ---------------------------------------------------------------------------
+
+@api_view(["PUT", "PATCH"])
+@permission_classes([IsAuthenticated])
+def interviews_update(request, pk):
+    """
+    Update an interview (PUT = full, PATCH = partial).
+    """
     try:
-        image = ListingImage.objects.get(pk=pk)
-    except ListingImage.DoesNotExist:
-        return Response({"error": "Image not found."}, status=status.HTTP_404_NOT_FOUND)
-    
-    # ✅ Delete the physical file from the server storage, then delete the DB row
-    image.image.delete(save=False) 
-    image.delete()
-    
-    return Response({"message": "Image deleted successfully."}, status=status.HTTP_200_OK)
+        interview = Interviews.objects.get(pk=pk)
+    except Interviews.DoesNotExist:
+        return Response({"error": "Interview not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    partial = request.method == "PATCH"
+    serializer = InterviewsSerializer(
+        interview,
+        data=request.data,
+        partial=partial,
+        context={"request": request},
+    )
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    interview = serializer.save()
+    return Response(
+        {
+            "message": "Interview updated successfully.",
+            "data": InterviewsSerializer(interview, context={"request": request}).data,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+# ---------------------------------------------------------------------------
+# DELETE
+# ---------------------------------------------------------------------------
+
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def interviews_delete(request, pk):
+    """
+    Delete an interview by ID.
+    """
+    try:
+        interview = Interviews.objects.get(pk=pk)
+    except Interviews.DoesNotExist:
+        return Response({"error": "Interview not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    interview.delete()
+    return Response(
+        {"message": "Interview deleted successfully."},
+        status=status.HTTP_200_OK,
+    )

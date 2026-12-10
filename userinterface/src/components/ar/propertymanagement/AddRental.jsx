@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import toast from "react-hot-toast"; // ✅ Changed to react-hot-toast
+import toast from "react-hot-toast";
 import { Toaster } from "react-hot-toast";
 
 import {
@@ -10,6 +10,8 @@ import {
     FaEnvelope,
     FaMoneyBillWave,
     FaGlobe,
+    FaUserShield,
+    FaSearch,
 } from "react-icons/fa";
 
 import { MdClose } from "react-icons/md";
@@ -18,6 +20,7 @@ const BASE = import.meta.env.VITE_DJANGO_BASE_URL;
 
 const AddRental = ({ onClose, onSuccess }) => {
     const [formData, setFormData] = useState({
+        owner: "",              // ← NEW: optional owner id
         name: "",
         nationality: "",
         phone_1: "",
@@ -31,6 +34,16 @@ const AddRental = ({ onClose, onSuccess }) => {
     const [errors, setErrors] = useState({});
     const [loading, setLoading] = useState(false);
 
+    // ---------------------------------------------------------
+    // OWNERS — fetched from GET /api/owners/
+    // ---------------------------------------------------------
+    const [owners, setOwners] = useState([]);
+    const [ownersLoading, setOwnersLoading] = useState(false);
+    const [ownerSearch, setOwnerSearch] = useState("");
+    const [ownerDropOpen, setOwnerDropOpen] = useState(false);
+    const ownerDropRef = useRef(null);
+
+    // Refs for Enter navigation
     const nameRef = useRef(null);
     const nationalityRef = useRef(null);
     const phone1Ref = useRef(null);
@@ -41,28 +54,69 @@ const AddRental = ({ onClose, onSuccess }) => {
     const balanceRef = useRef(null);
 
     useEffect(() => {
-        if (nameRef.current) {
-            nameRef.current.focus();
-        }
+        if (nameRef.current) nameRef.current.focus();
+    }, []);
+
+    // ---------------------------------------------------------
+    // Load owners on mount
+    // ---------------------------------------------------------
+    useEffect(() => {
+        const fetchOwners = async () => {
+            setOwnersLoading(true);
+            try {
+                const token = localStorage.getItem("access_token");
+                const res = await fetch(`${BASE}/api/owners/`, {
+                    headers: {
+                        "Content-Type": "application/json",
+                        Authorization: `Bearer ${token}`,
+                    },
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                const list = Array.isArray(data)
+                    ? data
+                    : Array.isArray(data?.results)
+                    ? data.results
+                    : Array.isArray(data?.owners)
+                    ? data.owners
+                    : [];
+                setOwners(list);
+            } catch (err) {
+                console.error("Failed to load owners:", err);
+                // Non-blocking — owner is optional, so we just log it
+            } finally {
+                setOwnersLoading(false);
+            }
+        };
+        fetchOwners();
+    }, []);
+
+    // Close owner dropdown on outside click
+    useEffect(() => {
+        const handler = (e) => {
+            if (ownerDropRef.current && !ownerDropRef.current.contains(e.target)) {
+                setOwnerDropOpen(false);
+            }
+        };
+        document.addEventListener("mousedown", handler);
+        return () => document.removeEventListener("mousedown", handler);
     }, []);
 
     // ---------------------------------------------------------
     // Filled states
     // ---------------------------------------------------------
+    const isOwnerFilled = !!formData.owner;
     const isNameFilled = formData.name.trim() !== "";
-    const isNationalityFilled =
-        formData.nationality.trim() !== "";
+    const isNationalityFilled = formData.nationality.trim() !== "";
     const isPhone1Filled = formData.phone_1.trim() !== "";
     const isPhone2Filled = formData.phone_2.trim() !== "";
     const isIdNumberFilled = formData.id_number.trim() !== "";
     const isEmailFilled = formData.email.trim() !== "";
-    const isInsuranceFilled =
-        String(formData.insurance_balance).trim() !== "";
-    const isBalanceFilled =
-        String(formData.balance).trim() !== "";
+    const isInsuranceFilled = String(formData.insurance_balance).trim() !== "";
+    const isBalanceFilled = String(formData.balance).trim() !== "";
 
     // ---------------------------------------------------------
-    // Border / indicator helpers
+    // Style helpers
     // ---------------------------------------------------------
     const getFieldBorderColor = (filled, error) => {
         if (error) return "#ef4444";
@@ -87,16 +141,8 @@ const AddRental = ({ onClose, onSuccess }) => {
     // ---------------------------------------------------------
     const handleChange = (e) => {
         const { name, value } = e.target;
-
-        setFormData((prev) => ({
-            ...prev,
-            [name]: value,
-        }));
-
-        setErrors((prev) => ({
-            ...prev,
-            [name]: "",
-        }));
+        setFormData((prev) => ({ ...prev, [name]: value }));
+        setErrors((prev) => ({ ...prev, [name]: "" }));
     };
 
     // ---------------------------------------------------------
@@ -110,6 +156,33 @@ const AddRental = ({ onClose, onSuccess }) => {
     };
 
     // ---------------------------------------------------------
+    // Owner selection
+    // ---------------------------------------------------------
+    const selectedOwner = owners.find(
+        (o) => String(o.id) === String(formData.owner)
+    );
+
+    const filteredOwners = owners.filter((o) => {
+        const q = ownerSearch.trim().toLowerCase();
+        if (!q) return true;
+        const name = String(o.name ?? o.full_name ?? o.username ?? "").toLowerCase();
+        const phone = String(o.phone_1 ?? o.phone ?? "").toLowerCase();
+        return name.includes(q) || phone.includes(q);
+    });
+
+    const handleSelectOwner = (owner) => {
+        setFormData((prev) => ({
+            ...prev,
+            owner: owner ? String(owner.id) : "",
+        }));
+        setErrors((prev) => ({ ...prev, owner: "" }));
+        setOwnerDropOpen(false);
+        setOwnerSearch("");
+        // Jump focus to the next field for fast entry
+        setTimeout(() => nameRef.current?.focus(), 0);
+    };
+
+    // ---------------------------------------------------------
     // Submit
     // ---------------------------------------------------------
     const handleSubmit = async (e) => {
@@ -117,15 +190,11 @@ const AddRental = ({ onClose, onSuccess }) => {
 
         const newErrors = {};
 
-        if (!formData.name.trim()) {
-            newErrors.name = "اسم المستأجر مطلوب";
-        }
+        if (!formData.name.trim()) newErrors.name = "اسم المستأجر مطلوب";
 
         if (
             formData.email.trim() &&
-            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
-                formData.email.trim()
-            )
+            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())
         ) {
             newErrors.email = "يرجى إدخال بريد إلكتروني صحيح";
         }
@@ -134,21 +203,19 @@ const AddRental = ({ onClose, onSuccess }) => {
             formData.insurance_balance !== "" &&
             Number.isNaN(Number(formData.insurance_balance))
         ) {
-            newErrors.insurance_balance =
-                "يرجى إدخال قيمة مالية صحيحة";
+            newErrors.insurance_balance = "يرجى إدخال قيمة مالية صحيحة";
         }
 
         if (
             formData.balance !== "" &&
             Number.isNaN(Number(formData.balance))
         ) {
-            newErrors.balance =
-                "يرجى إدخال قيمة مالية صحيحة";
+            newErrors.balance = "يرجى إدخال قيمة مالية صحيحة";
         }
 
         if (Object.keys(newErrors).length > 0) {
             setErrors(newErrors);
-            toast.error("يرجى مراجعة البيانات المدخلة"); // ✅ Updated to toast.error
+            toast.error("يرجى مراجعة البيانات المدخلة");
             return;
         }
 
@@ -156,16 +223,16 @@ const AddRental = ({ onClose, onSuccess }) => {
 
         try {
             const token = localStorage.getItem("access_token");
-
             if (!token) {
                 toast.error("يرجى تسجيل الدخول");
                 return;
             }
 
             const requestData = {
+                // Optional owner — send null when not selected
+                owner: formData.owner ? Number(formData.owner) : null,
                 name: formData.name.trim() || null,
-                nationality:
-                    formData.nationality.trim() || null,
+                nationality: formData.nationality.trim() || null,
                 phone_1: formData.phone_1.trim() || null,
                 phone_2: formData.phone_2.trim() || null,
                 id_number: formData.id_number.trim() || null,
@@ -180,39 +247,34 @@ const AddRental = ({ onClose, onSuccess }) => {
                         : Number(formData.balance),
             };
 
-            const response = await fetch(
-                `${BASE}/api/rentals/create/`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`,
-                    },
-                    body: JSON.stringify(requestData),
-                }
-            );
+            const response = await fetch(`${BASE}/api/rentals/create/`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify(requestData),
+            });
 
             const responseText = await response.text();
-
             let data;
-
             try {
-                data = responseText
-                    ? JSON.parse(responseText)
-                    : null;
+                data = responseText ? JSON.parse(responseText) : null;
             } catch {
                 data = null;
             }
 
             if (!response.ok) {
-                let errorMessage =
-                    "حدث خطأ أثناء إضافة المستأجر";
-
+                let errorMessage = "حدث خطأ أثناء إضافة المستأجر";
                 if (data && typeof data === "object") {
+                    // Prefer field-level errors from serializer
+                    if (data.errors && typeof data.errors === "object") {
+                        setErrors(data.errors);
+                    }
                     errorMessage =
                         data.detail ||
                         data.message ||
-                        Object.entries(data)
+                        Object.entries(data.errors || {})
                             .map(
                                 ([field, messages]) =>
                                     `${field}: ${
@@ -224,22 +286,15 @@ const AddRental = ({ onClose, onSuccess }) => {
                             .join("; ") ||
                         errorMessage;
                 }
-
                 throw new Error(errorMessage);
             }
 
             toast.success("✅ تم إضافة المستأجر بنجاح");
-
-            if (onSuccess) {
-                onSuccess(data);
-            }
-
+            if (onSuccess) onSuccess(data);
             onClose();
         } catch (error) {
             console.error("Error creating rental:", error);
-            toast.error(
-                `❌ ${error.message || "حدث خطأ أثناء إضافة المستأجر"}`
-            );
+            toast.error(`❌ ${error.message || "حدث خطأ أثناء إضافة المستأجر"}`);
         } finally {
             setLoading(false);
         }
@@ -263,24 +318,20 @@ const AddRental = ({ onClose, onSuccess }) => {
             <Toaster position="top-center" reverseOrder={false} />
 
             <div
-                className="bg-white rounded-xl shadow-2xl max-w-5xl w-full max-h-[90vh] overflow-y-auto"
+                className="bg-white rounded-xl shadow-2xl max-w-5xl w-full max-h-[92vh] overflow-y-auto"
                 dir="rtl"
             >
-                {/* HEADER */}
+                {/* ============================ HEADER ============================ */}
                 <div className="flex justify-between items-center p-6 border-b border-gray-200 sticky top-0 bg-[#f8f7f5] z-10">
                     <div className="flex items-center gap-3">
                         <div className="w-11 h-11 rounded-xl bg-[#e9e6e1] flex items-center justify-center">
-                            <FaUserTie
-                                className="text-[#a47d52]"
-                                size={21}
-                            />
+                            <FaUserTie className="text-[#a47d52]" size={21} />
                         </div>
 
                         <div>
                             <h3 className="text-xl md:text-2xl font-extrabold text-gray-800">
                                 إضافة مستأجر جديد
                             </h3>
-
                             <p className="text-sm text-gray-500 mt-1">
                                 إدخال بيانات المستأجر
                             </p>
@@ -297,21 +348,168 @@ const AddRental = ({ onClose, onSuccess }) => {
                     </button>
                 </div>
 
-                {/* FORM */}
+                {/* ============================ FORM ============================ */}
                 <div className="p-6">
                     <form onSubmit={handleSubmit}>
-                        {/* ✅ Changed to md:grid-cols-3 */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                            
-                            {/* NAME */}
-                            <div>
-                                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                                    اسم المستأجر{" "}
-                                    <span className="text-red-500">
-                                        *
+
+                        {/* ---------- OWNER (OPTIONAL) ---------- */}
+                        <div className="mb-6" ref={ownerDropRef}>
+                            <div className="flex items-center justify-between mb-2">
+                                <label className="flex items-center gap-2 text-sm font-bold text-gray-700">
+                                    <FaUserShield className="text-[#a47d52]" />
+                                    المالك
+                                    <span className="text-[10px] font-normal text-gray-400 bg-gray-100 px-2 py-0.5 rounded-md">
+                                        اختياري
                                     </span>
                                 </label>
 
+                                {selectedOwner && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSelectOwner(null)}
+                                        className="text-xs font-bold text-red-500 hover:text-red-600 hover:underline"
+                                    >
+                                        إزالة
+                                    </button>
+                                )}
+                            </div>
+
+                            <div className="relative">
+                                {/* Trigger button — shows current selection */}
+                                <button
+                                    type="button"
+                                    onClick={() => !loading && setOwnerDropOpen((v) => !v)}
+                                    disabled={loading}
+                                    className="w-full px-4 py-3 bg-white rounded-sm focus:outline-none transition-all duration-300 text-right flex items-center justify-between gap-2"
+                                    style={fieldStyle(isOwnerFilled, errors.owner)}
+                                >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <FaUserShield className="text-gray-400 shrink-0" />
+                                        {selectedOwner ? (
+                                            <span className="text-sm font-bold text-gray-800 truncate">
+                                                {selectedOwner.name ??
+                                                    selectedOwner.full_name ??
+                                                    selectedOwner.username ??
+                                                    `مالك #${selectedOwner.id}`}
+                                                {selectedOwner.phone_1 && (
+                                                    <span className="text-xs font-normal text-gray-500 mr-2">
+                                                        · {selectedOwner.phone_1}
+                                                    </span>
+                                                )}
+                                            </span>
+                                        ) : (
+                                            <span className="text-sm text-gray-400">
+                                                بدون مالك — لا يمكن اختيار مالك
+                                            </span>
+                                        )}
+                                    </div>
+                                    <span
+                                        className={`text-gray-400 text-xs transition-transform ${
+                                            ownerDropOpen ? "rotate-180" : ""
+                                        }`}
+                                    >
+                                        ▼
+                                    </span>
+                                </button>
+
+                                {/* Indicator bar (matches other fields) */}
+                                <div
+                                    className={`absolute right-0 top-0 h-full w-1 rounded-r-lg ${getIndicatorColor(
+                                        isOwnerFilled,
+                                        errors.owner
+                                    )}`}
+                                />
+
+                                {/* Dropdown panel */}
+                                {ownerDropOpen && (
+                                    <div className="absolute z-30 mt-2 w-full bg-white border border-gray-200 rounded-lg shadow-2xl overflow-hidden">
+                                        {/* Search */}
+                                        <div className="relative p-2 border-b border-gray-100 bg-[#f8f7f5]">
+                                            <FaSearch className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400" size={12} />
+                                            <input
+                                                type="text"
+                                                value={ownerSearch}
+                                                onChange={(e) => setOwnerSearch(e.target.value)}
+                                                placeholder="ابحث عن مالك بالاسم أو الهاتف..."
+                                                className="w-full pr-9 pl-3 py-2 text-sm bg-white border border-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#a47d52]/30"
+                                                autoFocus
+                                            />
+                                        </div>
+
+                                        {/* List */}
+                                        <div className="max-h-64 overflow-y-auto">
+                                            {ownersLoading ? (
+                                                <div className="px-4 py-6 text-center text-sm text-gray-400">
+                                                    جاري تحميل الملاك...
+                                                </div>
+                                            ) : filteredOwners.length === 0 ? (
+                                                <div className="px-4 py-6 text-center text-sm text-gray-400">
+                                                    {owners.length === 0
+                                                        ? "لا يوجد ملاك متاحون"
+                                                        : "لا نتائج مطابقة"}
+                                                </div>
+                                            ) : (
+                                                filteredOwners.map((owner) => {
+                                                    const isSelected =
+                                                        String(owner.id) === String(formData.owner);
+                                                    return (
+                                                        <button
+                                                            key={owner.id}
+                                                            type="button"
+                                                            onClick={() => handleSelectOwner(owner)}
+                                                            className={`w-full text-right px-4 py-2.5 flex items-center justify-between gap-3 transition-colors border-b border-gray-50 last:border-b-0 ${
+                                                                isSelected
+                                                                    ? "bg-[#a47d52]/10"
+                                                                    : "hover:bg-[#f8f7f5]"
+                                                            }`}
+                                                        >
+                                                            <div className="min-w-0 flex flex-col">
+                                                                <span className="text-sm font-bold text-gray-800 truncate">
+                                                                    {owner.name ??
+                                                                        owner.full_name ??
+                                                                        owner.username ??
+                                                                        `مالك #${owner.id}`}
+                                                                </span>
+                                                                <span className="text-xs text-gray-500 truncate">
+                                                                    {owner.phone_1 ||
+                                                                        owner.phone ||
+                                                                        owner.email ||
+                                                                        "—"}
+                                                                </span>
+                                                            </div>
+                                                            {isSelected && (
+                                                                <span className="text-[#a47d52] text-xs font-black">
+                                                                    ✓
+                                                                </span>
+                                                            )}
+                                                        </button>
+                                                    );
+                                                })
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {errors.owner && (
+                                    <p className="text-red-500 text-sm mt-1">
+                                        {typeof errors.owner === "string"
+                                            ? errors.owner
+                                            : Array.isArray(errors.owner)
+                                            ? errors.owner.join(", ")
+                                            : "خطأ في المالك"}
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* ---------- MAIN FIELDS GRID ---------- */}
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+
+                            {/* NAME */}
+                            <div>
+                                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                                    اسم المستأجر <span className="text-red-500">*</span>
+                                </label>
                                 <div className="relative">
                                     <input
                                         ref={nameRef}
@@ -319,23 +517,13 @@ const AddRental = ({ onClose, onSuccess }) => {
                                         name="name"
                                         value={formData.name}
                                         onChange={handleChange}
-                                        onKeyDown={(e) =>
-                                            handleKeyDown(
-                                                e,
-                                                nationalityRef
-                                            )
-                                        }
+                                        onKeyDown={(e) => handleKeyDown(e, nationalityRef)}
                                         placeholder="أدخل اسم المستأجر"
                                         disabled={loading}
                                         className="w-full px-4 py-3 bg-white rounded-sm focus:outline-none transition-all duration-300 text-right"
-                                        style={fieldStyle(
-                                            isNameFilled,
-                                            errors.name
-                                        )}
+                                        style={fieldStyle(isNameFilled, errors.name)}
                                     />
-
                                     <FaUserTie className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-
                                     <div
                                         className={`absolute right-0 top-0 h-full w-1 rounded-r-lg ${getIndicatorColor(
                                             isNameFilled,
@@ -343,11 +531,8 @@ const AddRental = ({ onClose, onSuccess }) => {
                                         )}`}
                                     />
                                 </div>
-
                                 {errors.name && (
-                                    <p className="text-red-500 text-sm mt-1">
-                                        {errors.name}
-                                    </p>
+                                    <p className="text-red-500 text-sm mt-1">{errors.name}</p>
                                 )}
                             </div>
 
@@ -356,7 +541,6 @@ const AddRental = ({ onClose, onSuccess }) => {
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">
                                     الجنسية
                                 </label>
-
                                 <div className="relative">
                                     <input
                                         ref={nationalityRef}
@@ -364,23 +548,13 @@ const AddRental = ({ onClose, onSuccess }) => {
                                         name="nationality"
                                         value={formData.nationality}
                                         onChange={handleChange}
-                                        onKeyDown={(e) =>
-                                            handleKeyDown(
-                                                e,
-                                                phone1Ref
-                                            )
-                                        }
+                                        onKeyDown={(e) => handleKeyDown(e, phone1Ref)}
                                         placeholder="أدخل الجنسية"
                                         disabled={loading}
                                         className="w-full px-4 py-3 bg-white rounded-sm focus:outline-none transition-all duration-300 text-right"
-                                        style={fieldStyle(
-                                            isNationalityFilled,
-                                            errors.nationality
-                                        )}
+                                        style={fieldStyle(isNationalityFilled, errors.nationality)}
                                     />
-
                                     <FaGlobe className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-
                                     <div
                                         className={`absolute right-0 top-0 h-full w-1 rounded-r-lg ${getIndicatorColor(
                                             isNationalityFilled,
@@ -395,7 +569,6 @@ const AddRental = ({ onClose, onSuccess }) => {
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">
                                     رقم الهاتف 1
                                 </label>
-
                                 <div className="relative">
                                     <input
                                         ref={phone1Ref}
@@ -403,24 +576,14 @@ const AddRental = ({ onClose, onSuccess }) => {
                                         name="phone_1"
                                         value={formData.phone_1}
                                         onChange={handleChange}
-                                        onKeyDown={(e) =>
-                                            handleKeyDown(
-                                                e,
-                                                phone2Ref
-                                            )
-                                        }
+                                        onKeyDown={(e) => handleKeyDown(e, phone2Ref)}
                                         placeholder="أدخل رقم الهاتف الأول"
                                         disabled={loading}
                                         dir="ltr"
                                         className="w-full px-4 py-3 bg-white rounded-sm focus:outline-none transition-all duration-300 text-right"
-                                        style={fieldStyle(
-                                            isPhone1Filled,
-                                            errors.phone_1
-                                        )}
+                                        style={fieldStyle(isPhone1Filled, errors.phone_1)}
                                     />
-
                                     <FaPhone className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-
                                     <div
                                         className={`absolute right-0 top-0 h-full w-1 rounded-r-lg ${getIndicatorColor(
                                             isPhone1Filled,
@@ -435,7 +598,6 @@ const AddRental = ({ onClose, onSuccess }) => {
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">
                                     رقم الهاتف 2
                                 </label>
-
                                 <div className="relative">
                                     <input
                                         ref={phone2Ref}
@@ -443,24 +605,14 @@ const AddRental = ({ onClose, onSuccess }) => {
                                         name="phone_2"
                                         value={formData.phone_2}
                                         onChange={handleChange}
-                                        onKeyDown={(e) =>
-                                            handleKeyDown(
-                                                e,
-                                                idNumberRef
-                                            )
-                                        }
+                                        onKeyDown={(e) => handleKeyDown(e, idNumberRef)}
                                         placeholder="أدخل رقم الهاتف الثاني"
                                         disabled={loading}
                                         dir="ltr"
                                         className="w-full px-4 py-3 bg-white rounded-sm focus:outline-none transition-all duration-300 text-right"
-                                        style={fieldStyle(
-                                            isPhone2Filled,
-                                            errors.phone_2
-                                        )}
+                                        style={fieldStyle(isPhone2Filled, errors.phone_2)}
                                     />
-
                                     <FaPhone className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-
                                     <div
                                         className={`absolute right-0 top-0 h-full w-1 rounded-r-lg ${getIndicatorColor(
                                             isPhone2Filled,
@@ -475,7 +627,6 @@ const AddRental = ({ onClose, onSuccess }) => {
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">
                                     رقم الهوية
                                 </label>
-
                                 <div className="relative">
                                     <input
                                         ref={idNumberRef}
@@ -483,24 +634,14 @@ const AddRental = ({ onClose, onSuccess }) => {
                                         name="id_number"
                                         value={formData.id_number}
                                         onChange={handleChange}
-                                        onKeyDown={(e) =>
-                                            handleKeyDown(
-                                                e,
-                                                emailRef
-                                            )
-                                        }
+                                        onKeyDown={(e) => handleKeyDown(e, emailRef)}
                                         placeholder="أدخل رقم الهوية"
                                         disabled={loading}
                                         dir="ltr"
                                         className="w-full px-4 py-3 bg-white rounded-sm focus:outline-none transition-all duration-300 text-right"
-                                        style={fieldStyle(
-                                            isIdNumberFilled,
-                                            errors.id_number
-                                        )}
+                                        style={fieldStyle(isIdNumberFilled, errors.id_number)}
                                     />
-
                                     <FaIdCard className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-
                                     <div
                                         className={`absolute right-0 top-0 h-full w-1 rounded-r-lg ${getIndicatorColor(
                                             isIdNumberFilled,
@@ -515,7 +656,6 @@ const AddRental = ({ onClose, onSuccess }) => {
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">
                                     البريد الإلكتروني
                                 </label>
-
                                 <div className="relative">
                                     <input
                                         ref={emailRef}
@@ -523,24 +663,14 @@ const AddRental = ({ onClose, onSuccess }) => {
                                         name="email"
                                         value={formData.email}
                                         onChange={handleChange}
-                                        onKeyDown={(e) =>
-                                            handleKeyDown(
-                                                e,
-                                                insuranceRef
-                                            )
-                                        }
+                                        onKeyDown={(e) => handleKeyDown(e, insuranceRef)}
                                         placeholder="example@mail.com"
                                         disabled={loading}
                                         dir="ltr"
                                         className="w-full px-4 py-3 bg-white rounded-sm focus:outline-none transition-all duration-300 text-right"
-                                        style={fieldStyle(
-                                            isEmailFilled,
-                                            errors.email
-                                        )}
+                                        style={fieldStyle(isEmailFilled, errors.email)}
                                     />
-
                                     <FaEnvelope className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-
                                     <div
                                         className={`absolute right-0 top-0 h-full w-1 rounded-r-lg ${getIndicatorColor(
                                             isEmailFilled,
@@ -548,11 +678,8 @@ const AddRental = ({ onClose, onSuccess }) => {
                                         )}`}
                                     />
                                 </div>
-
                                 {errors.email && (
-                                    <p className="text-red-500 text-sm mt-1">
-                                        {errors.email}
-                                    </p>
+                                    <p className="text-red-500 text-sm mt-1">{errors.email}</p>
                                 )}
                             </div>
 
@@ -561,35 +688,22 @@ const AddRental = ({ onClose, onSuccess }) => {
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">
                                     رصيد التأمين
                                 </label>
-
                                 <div className="relative">
                                     <input
                                         ref={insuranceRef}
                                         type="number"
                                         step="0.01"
                                         name="insurance_balance"
-                                        value={
-                                            formData.insurance_balance
-                                        }
+                                        value={formData.insurance_balance}
                                         onChange={handleChange}
-                                        onKeyDown={(e) =>
-                                            handleKeyDown(
-                                                e,
-                                                balanceRef
-                                            )
-                                        }
+                                        onKeyDown={(e) => handleKeyDown(e, balanceRef)}
                                         placeholder="0.00"
                                         disabled={loading}
                                         dir="ltr"
                                         className="w-full px-4 py-3 bg-white rounded-sm focus:outline-none transition-all duration-300 text-right"
-                                        style={fieldStyle(
-                                            isInsuranceFilled,
-                                            errors.insurance_balance
-                                        )}
+                                        style={fieldStyle(isInsuranceFilled, errors.insurance_balance)}
                                     />
-
                                     <FaMoneyBillWave className="absolute left-4 top-1/2 -translate-y-1/2 text-[#a47d52]" />
-
                                     <div
                                         className={`absolute right-0 top-0 h-full w-1 rounded-r-lg ${getIndicatorColor(
                                             isInsuranceFilled,
@@ -597,7 +711,6 @@ const AddRental = ({ onClose, onSuccess }) => {
                                         )}`}
                                     />
                                 </div>
-
                                 {errors.insurance_balance && (
                                     <p className="text-red-500 text-sm mt-1">
                                         {errors.insurance_balance}
@@ -610,7 +723,6 @@ const AddRental = ({ onClose, onSuccess }) => {
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">
                                     الرصيد
                                 </label>
-
                                 <div className="relative">
                                     <input
                                         ref={balanceRef}
@@ -629,14 +741,9 @@ const AddRental = ({ onClose, onSuccess }) => {
                                         disabled={loading}
                                         dir="ltr"
                                         className="w-full px-4 py-3 bg-white rounded-sm focus:outline-none transition-all duration-300 text-right"
-                                        style={fieldStyle(
-                                            isBalanceFilled,
-                                            errors.balance
-                                        )}
+                                        style={fieldStyle(isBalanceFilled, errors.balance)}
                                     />
-
                                     <FaMoneyBillWave className="absolute left-4 top-1/2 -translate-y-1/2 text-[#a47d52]" />
-
                                     <div
                                         className={`absolute right-0 top-0 h-full w-1 rounded-r-lg ${getIndicatorColor(
                                             isBalanceFilled,
@@ -644,28 +751,21 @@ const AddRental = ({ onClose, onSuccess }) => {
                                         )}`}
                                     />
                                 </div>
-
                                 {errors.balance && (
-                                    <p className="text-red-500 text-sm mt-1">
-                                        {errors.balance}
-                                    </p>
+                                    <p className="text-red-500 text-sm mt-1">{errors.balance}</p>
                                 )}
                             </div>
                         </div>
 
-                        {/* BUTTONS */}
+                        {/* ---------- BUTTONS ---------- */}
                         <div className="flex gap-3 mt-10 border-t border-gray-200 pt-8">
                             <button
-                                
                                 type="submit"
                                 disabled={loading}
-                                className="flex-5 flex items-center justify-center gap-2 cursor-pointer font-extrabold bg-gradient-to-l from-[#b88d63]/40 to-[#a47d52]  text-white px-6 py-3 rounded-lg transition-all duration-300 hover:bg-[#8a6a44] hover:scale-105 disabled:opacity-50"
+                                className="flex-[5] flex items-center justify-center gap-2 cursor-pointer font-extrabold bg-gradient-to-l from-[#b88d63]/40 to-[#a47d52] text-white px-6 py-3 rounded-lg transition-all duration-300 hover:bg-[#8a6a44] hover:scale-105 disabled:opacity-50"
                             >
                                 <FaSave size={18} />
-
-                                {loading
-                                    ? "جاري الحفظ..."
-                                    : "إضافة المستأجر"}
+                                {loading ? "جاري الحفظ..." : "إضافة المستأجر"}
                             </button>
 
                             <button
@@ -686,9 +786,10 @@ const AddRental = ({ onClose, onSuccess }) => {
 
 export default AddRental;
 
+
 // import React, { useEffect, useRef, useState } from "react";
-// import { toast } from "react-toastify";
-// import "react-toastify/dist/ReactToastify.css";
+// import toast from "react-hot-toast"; // ✅ Changed to react-hot-toast
+// import { Toaster } from "react-hot-toast";
 
 // import {
 //     FaSave,
@@ -836,7 +937,7 @@ export default AddRental;
 
 //         if (Object.keys(newErrors).length > 0) {
 //             setErrors(newErrors);
-//             toast.warning("يرجى مراجعة البيانات المدخلة");
+//             toast.error("يرجى مراجعة البيانات المدخلة"); // ✅ Updated to toast.error
 //             return;
 //         }
 
@@ -948,8 +1049,10 @@ export default AddRental;
 
 //     return (
 //         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+//             <Toaster position="top-center" reverseOrder={false} />
+
 //             <div
-//                 className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+//                 className="bg-white rounded-xl shadow-2xl max-w-5xl w-full max-h-[90vh] overflow-y-auto"
 //                 dir="rtl"
 //             >
 //                 {/* HEADER */}
@@ -986,7 +1089,9 @@ export default AddRental;
 //                 {/* FORM */}
 //                 <div className="p-6">
 //                     <form onSubmit={handleSubmit}>
-//                         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+//                         {/* ✅ Changed to md:grid-cols-3 */}
+//                         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                            
 //                             {/* NAME */}
 //                             <div>
 //                                 <label className="block text-sm font-semibold text-gray-700 mb-2">
@@ -1340,9 +1445,10 @@ export default AddRental;
 //                         {/* BUTTONS */}
 //                         <div className="flex gap-3 mt-10 border-t border-gray-200 pt-8">
 //                             <button
+                                
 //                                 type="submit"
 //                                 disabled={loading}
-//                                 className="flex-1 flex items-center justify-center gap-2 cursor-pointer font-extrabold bg-[#a47d52] text-white px-6 py-3 rounded-lg transition-all duration-300 hover:bg-[#8a6a44] hover:scale-105 disabled:opacity-50"
+//                                 className="flex-5 flex items-center justify-center gap-2 cursor-pointer font-extrabold bg-gradient-to-l from-[#b88d63]/40 to-[#a47d52]  text-white px-6 py-3 rounded-lg transition-all duration-300 hover:bg-[#8a6a44] hover:scale-105 disabled:opacity-50"
 //                             >
 //                                 <FaSave size={18} />
 

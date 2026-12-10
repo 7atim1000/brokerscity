@@ -85,19 +85,42 @@ class Permission(models.Model):
     update_lead_responsible = models.BooleanField(default=False, help_text="Whether this user can edit lead responsible")
     delete_lead = models.BooleanField(default=False, help_text="Whether this user can delete lead")
    
-   # CRM LISTING
+   
+    # CRM Locations
+    view_all_AdZone = models.BooleanField(default=False, help_text="Whether this user can see all ad-zone.",)
+    view_all_area = models.BooleanField(default=False, help_text="Whether this user see all area")
+    view_all_zone = models.BooleanField(default=False, help_text="Whether this user see all zone")
+    view_all_sector = models.BooleanField(default=False, help_text="Whether this user see all sector")
+    view_all_ownership = models.BooleanField(default=False, help_text="Whether this user see all ownership")
+
+    delete_listing = models.BooleanField(default=False, help_text="Whether this user can delete listing")
+    confirm_listing = models.BooleanField(default=False, help_text="Whether this user can confirm listing")
+
+
+    # CRM LISTING
     view_all_listing = models.BooleanField(default=False, help_text="Whether this user can see all lesting.",)
     view_my_listing = models.BooleanField(default=False, help_text="Whether this user see his listing")
     create_new_listing = models.BooleanField(default=False, help_text="Whether this user can create a new listing")
     update_listing = models.BooleanField(default=False, help_text="Whether this user can edit all listing")
     delete_listing = models.BooleanField(default=False, help_text="Whether this user can delete listing")
     confirm_listing = models.BooleanField(default=False, help_text="Whether this user can confirm listing")
+
+    dashboard_all_listing = models.BooleanField(default=False, help_text="Whether this user can see dashboard all listing")
+    dashboard_my_listing = models.BooleanField(default=False, help_text="Whether this user can see dashboard my listing")
     
     view_all_listing_owners = models.BooleanField(default=False, help_text="Whether this user can see all listing owners.",)
     view_my_listing_owners = models.BooleanField(default=False, help_text="Whether this user can see his listing owners.",)
     create_new_listing_owners = models.BooleanField(default=False, help_text="Whether this user can create a new listing owners")
     update_listing_owners = models.BooleanField(default=False, help_text="Whether this user can edit all lead listing owners")
     delete_listing_owners = models.BooleanField(default=False, help_text="Whether this user can delete all lead listing owners")
+    
+    ############## Listing Agent Summary
+    view_all_agent_listing = models.BooleanField(default=False, help_text="Whether this user can see agent listing .",)
+    view_all_agent_listing_summary = models.BooleanField(default=False, help_text="Whether this user can see agent listing summary.",)
+    create_new_listing_agent = models.BooleanField(default=False, help_text="Whether this user can create a new listig agent")
+    update_listing_agent = models.BooleanField(default=False, help_text="Whether this user can edit all lead listing agent")
+    delete_listing_agent = models.BooleanField(default=False, help_text="Whether this user can delete all lead listing agent")
+    
     
     # Archive Owners
     view_all_archive_owners = models.BooleanField(default=False, help_text="Whether this user can see all archive owner.",)
@@ -118,6 +141,14 @@ class Permission(models.Model):
     create_new_permit_number = models.BooleanField(default=False, help_text="Whether this user can create a new permit number")
     update_permit_number = models.BooleanField(default=False, help_text="Whether this user can edit permit number")
     delete_permit_number = models.BooleanField(default=False, help_text="Whether this user can delete permit number")
+    
+    # Interviews
+    view_all_interviews = models.BooleanField(default=False, help_text="Whether this user can see all interviews.",)
+    create_new_interview = models.BooleanField(default=False, help_text="Whether this user can create a new interview")
+    update_interview = models.BooleanField(default=False, help_text="Whether this user can edit an interview")
+    delete_interview = models.BooleanField(default=False, help_text="Whether this user can delete interview")
+
+
     
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -150,11 +181,14 @@ class Profile(models.Model):
         ('test_account_listing', 'Test Account Listing'),
         ('user', 'User'),
         ('listing', 'Listing'),
-        ('listing_sales_rent', 'Listing Sales Rent'),
+        ('listing_agent', 'Listing Agent'),
         ('sales_agent', 'Sales Agent'),
         ('leasing_agent', 'Leasing Agent'),
+        ('sales_leasing_agent', 'Sales Leasing Agent'),
+        ('super_agent', 'Super Agent'),
         ('manager', 'Manager'),
         ('admin', 'Admin'),
+        ('owner', 'Owner'),
     ]
 
     # ---------- Activity Status ----------
@@ -824,29 +858,6 @@ class ArchiveOwner(models.Model):
     # plot_address = models.CharField(_("plot number"), max_length=255, blank=True, null=True)
 
 
-# class ArchiveProperty(models.Model):
-#     phone = models.CharField(_("phone"), max_length=32, null=True, blank=True,help_text=_("Primary phone / هاتف"),)
-#     name = models.CharField(_("owner name"), max_length=200, null=True, blank=True, help_text=_("Owner full name or company name"),)
-    
-#     property_type = models.CharField(null=True, blank=True, max_length=250, help_text="Type of property")
-#     property_category = models.CharField(null=True, blank=True, max_length=250, help_text="Property Category")
-#     property_offer = models.CharField(null=True, blank=True, max_length=250, help_text="Offer of property sale OR rent")
-    
-#     plot_size = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True, help_text="Size of listing")
-    
-#     municipality = models.CharField(_("municipality"), max_length=255, blank=True, null=True)
-#     # البلديه
-#     zone = models.CharField(_("zone"), max_length=255, blank=True, null=True)
-#     # المنطقه
-#     sector = models.CharField(_("sector"), max_length=255, blank=True, null=True)
-#     # الحوض
-#     road_name = models.CharField(_("road name"), max_length=255, blank=True, null=True)
-#     land_no = models.CharField(_("road name"), max_length=255, blank=True, null=True)
-#     # رقم القطعه
-#     plot_no = models.CharField(_("plot number"), max_length=255, blank=True, null=True)
-#     # رقم الارض
-#     plot_address = models.CharField(_("plot number"), max_length=255, blank=True, null=True)
-#     # عنوان القسيمه
 
 class ArchiveProperty(models.Model):
     # --- Owner Information ---
@@ -1088,45 +1099,195 @@ class PermitNo(models.Model):
             deed.delete(save=False)  # remove the file after the row is gone
 
 
+# Listing 
+# 1. lOCATION 
+# Location Hierarchy Models
+class AdZone(models.Model):
+    """Renamed from 'Area' column — top-level geographic zone"""
+    name = models.CharField(max_length=255, unique=True)
+    code = models.CharField(max_length=20, blank=True, null=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+        verbose_name = "Ad Zone"
+        verbose_name_plural = "Ad Zones"
+
+    def __str__(self):
+        return self.name
 
 
-# اجعلها في الاعتبار must add reference to your read_only_fields in your CrmListingSerializer (or CrmListingCreateSerializer):
-# class CrmListingSerializer(serializers.ModelSerializer):
-#     cover_image = serializers.ImageField(required=False)
-#     video_1 = serializers.FileField(required=False)
+class Area(models.Model):
+    """Renamed from 'Community' column — belongs to an AdZone"""
+    ad_zone = models.ForeignKey(
+        AdZone,
+        on_delete=models.PROTECT,
+        related_name='areas'
+    )
+    name = models.CharField(max_length=255)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
-#     class Meta:
-#         model = CrmListing
-#         fields = '__all__'
-#         read_only_fields = ['reference', 'created_at', 'updated_at', 'created_by']
+    class Meta:
+        ordering = ['name']
+        unique_together = [('ad_zone', 'name')]
+        verbose_name = "Area"
+        verbose_name_plural = "Areas"
+
+    def __str__(self):
+        return f"{self.name} ({self.ad_zone.name})"
+
+
+class Zone(models.Model):
+    """Renamed from 'Subcommunity' column — belongs to an Area"""
+    area = models.ForeignKey(
+        Area,
+        on_delete=models.PROTECT,
+        related_name='zones'
+    )
+    name = models.CharField(max_length=255)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+        unique_together = [('area', 'name')]
+        verbose_name = "Zone"
+        verbose_name_plural = "Zones"
+
+    def __str__(self):
+        return f"{self.name} ({self.area.name})"
+
+
+class Sector(models.Model):
+    """New field — optional sub-division of a Zone"""
+    zone = models.ForeignKey(
+        Zone,
+        on_delete=models.PROTECT,
+        related_name='sectors',
+        null=True,
+        blank=True
+    )
+    name = models.CharField(max_length=255)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name']
+        verbose_name = "Sector"
+        verbose_name_plural = "Sectors"
+
+    def __str__(self):
+        return self.name
+
+
+
+class Ownership(models.Model):
+    """New lookup table — replaces free-text ownership references"""
+    name = models.CharField(max_length=255, unique=True)
+    description = models.TextField(blank=True, null=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name']
+        verbose_name_plural = "Ownerships"
+
+    def __str__(self):
+        return self.name
 
 
 
 
+#######Crm Listing
 
 MAX_DEED_SIZE_MB = 10
 
 
-def listing_title_deed_upload_path(instance, filename):
-    """Store as permit_title_deeds/YYYY/MM/<uuid>.<ext>.
-    A random name avoids collisions and problems with Arabic or special characters."""
-    ext = os.path.splitext(filename)[1].lower()
-    return f"permit_title_deeds/%Y/%m/{uuid.uuid4().hex}{ext}"
+# ---------------------------------------------------------------------------
+# Upload paths
+#
+# IMPORTANT: Every function used as `upload_to=` MUST be defined at module
+# level. Django serializes `upload_to` by its dotted path (e.g.
+# "brokercity.models.listing_title_deed_upload_path") into the migration file.
+#
+# A closure (a function returned by another function) has a dotted path like
+# "brokercity.models._uuid_upload_path.<locals>._path", which cannot be
+# re-imported, and `makemigrations` fails with:
+#     ValueError: Could not find function _path in brokercity.models.
+#
+# So each upload folder gets its own module-level callable below.
+# ---------------------------------------------------------------------------
 
+def listing_title_deed_upload_path(instance, filename):
+    """
+    Store title deeds as:  permit_title_deeds/YYYY/MM/<uuid>.<ext>
+
+    - `%Y` / `%m` MUST be formatted with `strftime` (or f-string :%Y:%m),
+      otherwise they become literal folder names.
+    - The random uuid avoids collisions and problems with Arabic or
+      special characters in the original filename.
+    - This name is referenced by historical migrations. Do NOT rename.
+    """
+    ext = os.path.splitext(filename)[1].lower()
+    now = timezone.now()
+    return f"permit_title_deeds/{now:%Y}/{now:%m}/{uuid.uuid4().hex}{ext}"
+
+
+def listing_cover_image_upload_path(instance, filename):
+    """Store cover images as:  listings/covers/YYYY/MM/<uuid>.<ext>"""
+    ext = os.path.splitext(filename)[1].lower()
+    now = timezone.now()
+    return f"listings/covers/{now:%Y}/{now:%m}/{uuid.uuid4().hex}{ext}"
+
+
+def listing_video_upload_path(instance, filename):
+    """Store videos as:  listings/videos/YYYY/MM/<uuid>.<ext>"""
+    ext = os.path.splitext(filename)[1].lower()
+    now = timezone.now()
+    return f"listings/videos/{now:%Y}/{now:%m}/{uuid.uuid4().hex}{ext}"
+
+
+def listing_gallery_image_upload_path(instance, filename):
+    """Store gallery images as:  listings/gallery/YYYY/MM/<uuid>.<ext>"""
+    ext = os.path.splitext(filename)[1].lower()
+    now = timezone.now()
+    return f"listings/gallery/{now:%Y}/{now:%m}/{uuid.uuid4().hex}{ext}"
+
+
+# ---------------------------------------------------------------------------
+# Validators
+# ---------------------------------------------------------------------------
 
 def listing_validate_title_deed_size(f):
+    """Reject title deed files larger than MAX_DEED_SIZE_MB."""
     if f.size > MAX_DEED_SIZE_MB * 1024 * 1024:
-        raise ValidationError(_("File too large. Maximum size is %(mb)s MB."), params={"mb": MAX_DEED_SIZE_MB})
+        raise ValidationError(
+            _("File too large. Maximum size is %(mb)s MB."),
+            params={"mb": MAX_DEED_SIZE_MB},
+        )
 
+
+
+##########################
 
 class CrmListing(models.Model):
+    
+    # ------------------------------------------------------------------
+    # Choices
+    # ------------------------------------------------------------------
 
     STATUS_CHOICES = [
         ('draft', 'Draft'),
         ('live', 'Live'),
-        ('Under Mou', 'Under Mou'),
-        ('Under Reservation', 'Under Reservation'),
-        ('Sold', 'Rented'),
+        ('sold', 'Sold'),
+        ('rented', 'Rented'),
+        ('under_mou', 'Under MOU'),
+        ('under_reservation', 'Under Reservation'),
     ]
     CATEGORY = [
         ('residential', 'Residential'),
@@ -1138,118 +1299,356 @@ class CrmListing(models.Model):
     OFFER = [
         ('sale', 'Sale'),
         ('rent', 'Rent'),
+        ('rent_and_sale', 'Rent and Sale'),
     ]
-    
-    # --- People & Relationships ---
+
+    # ------------------------------------------------------------------
+    # People & Relationships
+    # ------------------------------------------------------------------
+
     created_by = models.ForeignKey(
-        'Profile', 
-        on_delete=models.SET_NULL, 
-        null=True, blank=True, 
+        'Profile',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
         related_name='created_listings',
-        help_text="The person who created the listing"
+        help_text="The person who created the listing",
     )
     listing_source = models.ForeignKey(
-        'Profile', 
-        on_delete=models.SET_NULL, 
-        null=True, blank=True, 
+        'Profile',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
         related_name='sourced_listings',
-        help_text="The listing source"
+        help_text="The listing source",
     )
-    listing_owner = models.ForeignKey(
-        'CrmOwner', 
-        on_delete=models.SET_NULL, 
-        null=True, blank=True, 
-        related_name='listings',
-        help_text="The Owner of listing"
-    )
-    confirmed = models.BooleanField(default=False, help_text="Check if the Listing is confirmed")
     
-    # --- Reference ---
-    reference = models.CharField(
-        max_length=50, 
-        unique=True, 
-        blank=True, 
-        help_text="Auto-generated reference"
+    # Listing Owner
+    listing_owner = models.ForeignKey(
+        'CrmOwner',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='listings',
+        help_text="The Owner of listing",
+    )
+    need_followup = models.BooleanField(
+        default=True,
+        help_text="Check the Owner followup date",
+    )
+    owner_followup_date = models.DateTimeField(blank=True, null=True)
+    followup_remaining_days = models.PositiveIntegerField(blank=True, null=True)
+
+    confirmed = models.BooleanField(
+        default=False,
+        help_text="Check if the Listing is confirmed",
     )
 
-    # --- Property Overview ---
-    title = models.CharField(max_length=250, help_text="Unit title", default="")
-    hot_deal = models.BooleanField(default=False, help_text="The Listing is hot deal or not")
-    marketing = models.BooleanField(default=False, help_text="The Listing is need markiting or not")
+    # ------------------------------------------------------------------
+    # Reference
+    #
+    # NOTE: This field is NOT unique. `save()` auto-generates it, and
+    #       `blank=True` means callers may submit "". Making it unique
+    #       would crash the second time an empty reference is saved,
+    #       because multiple empty strings are NOT allowed by a UNIQUE index.
+    # ------------------------------------------------------------------
 
-    #---- Property Category and Type    
-    property_status = models.CharField(choices=STATUS_CHOICES, null=True, blank=True, max_length=250, help_text="Status of property")
-    property_offer = models.CharField(choices=OFFER, null=True, blank=True, max_length=250, help_text="Offer of property sale OR rent")
-    property_category = models.CharField(choices=CATEGORY, null=True, blank=True, max_length=250, help_text="Property Category")
-    property_type = models.CharField(null=True, blank=True, max_length=250, help_text="Type of property")
+    reference_no = models.CharField(
+        max_length=50,
+        blank=True,
+        db_index=True,
+        help_text="Auto-generated reference",
+    )
 
-    unit_no = models.CharField(unique=True, null=True, blank=True, max_length=250, help_text="Unit number or identifier")
+    # ------------------------------------------------------------------
+    # Property Overview
+    # ------------------------------------------------------------------
+
+    title = models.CharField(
+        max_length=250,
+        default="",
+        help_text="Unit title",
+    )
+    
+    hot_deal = models.BooleanField(
+        default=False,
+        help_text="The Listing is hot deal or not",
+    )
+    marketing = models.BooleanField(
+        default=False,
+        help_text="The Listing is need marketing or not",
+    )
+
+    # ------------------------------------------------------------------
+    # Category / Offer / Status
+    # ------------------------------------------------------------------
+
+    property_status = models.CharField(
+        choices=STATUS_CHOICES,
+        null=True, blank=True,
+        max_length=250,
+        help_text="Status of property / draft live sold rented under mou under reservation",
+    )
+    property_offer = models.CharField(
+        choices=OFFER,
+        null=True, blank=True,
+        max_length=250,
+        help_text="Offer of property sale OR rent",
+    )
+    property_category = models.CharField(
+        choices=CATEGORY,
+        null=True, blank=True,
+        max_length=250,
+        help_text="Property Category / residential, commercial",
+    )
+    # Free text — no choices, so max_length must be large enough for any
+    # user-typed description. 250 matches the other text fields.
+    property_type = models.CharField(
+        null=True, blank=True,
+        max_length=250,
+        help_text="Type of property / Villa-Land-Apartment",
+    )
+
+    # ------------------------------------------------------------------
+    # Unit / Rooms
+    #
+    # NOTE on unit_no uniqueness:
+    #   - Do NOT use `unique=True` together with `null=True, blank=True`
+    #     unless you also normalize empty strings to None in save().
+    #   - A field-level `unique=True` on MySQL allows only ONE NULL row,
+    #     so the 2nd listing with empty unit_no would crash.
+    #   - If you need uniqueness, prefer:
+    #         models.UniqueConstraint(
+    #             fields=["unit_no"],
+    #             condition=Q(unit_no__isnull=False),
+    #             name="unique_unit_no_when_set",
+    #         )
+    #     and normalize "" -> None in save().
+    # ------------------------------------------------------------------
+
+    unit_no = models.CharField(
+        unique=True,
+        null=True, blank=True,
+        max_length=250,
+        help_text="Unit number or identifier",
+    )
     bedrooms = models.PositiveIntegerField(blank=True, null=True)
     bathrooms = models.PositiveIntegerField(blank=True, null=True)
     parking = models.PositiveIntegerField(blank=True, null=True)
-    furnished = models.CharField(max_length=250, blank=True, null=True, help_text="Furniture status of listing")
+    furnished = models.CharField(
+        max_length=250, blank=True, null=True,
+        help_text="Furniture status of listing",
+    )
 
-    # --- Spaces ----
-    plot_size = models.CharField(max_length=250,blank=True, null=True, help_text="Plot size of listing/square fit")
-    built_up_area = models.CharField(max_length=250, blank=True, null=True, help_text="Built up area of listing/مساحه البناء")
-    
-    # ---- Pricing Sale -------
-    sale_price = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'), blank=True, null=True)
-    sale_price_sqft = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), blank=True, null=True)
-    payment_method = models.CharField(max_length=250, blank=True, null=True, help_text="Payment method of listing")
-    service_charge = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), blank=True, null=True)
+    # ------------------------------------------------------------------
+    # Spaces
+    # ------------------------------------------------------------------
 
-    # ---- Pricing Rent -------
-    rent_price = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), blank=True, null=True)
-    rent_price_yearly = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), blank=True, null=True)
-    rent_type = models.CharField(max_length=250, blank=True, null=True, help_text="Type of rent (e.g., Monthly, Yearly)")
-    
-    # --- Location ------
-    municipality_no = models.CharField(_("municipality_no"), max_length=255, blank=True, null=True)
-    municipality = models.CharField(_("municipality"), max_length=255, blank=True, null=True, help_text="Abudhabi")
-    
-    ad_zone = models.CharField(_("ad_zone"), max_length=255, blank=True, null=True,help_text="Island, External, Internal")
-    area = models.CharField(_("area"), max_length=255, blank=True, null=True,help_text="Alreem island")
-    zone = models.CharField(_("zone"), max_length=255, blank=True, null=True,help_text="Marina square / community")
-    sector = models.CharField(_("sector"), max_length=255, blank=True, null=True, help_text="Sub zone/Ocean square/ subcommunity")
-    
-    ownership = models.CharField(_("ownership"), max_length=255, blank=True, null=True,help_text="Freehold, Offplan, Private")
-    project_name = models.CharField(max_length=250, blank=True, null=True, help_text="Project name in offplan")
+    plot_size = models.CharField(
+        max_length=250, blank=True, null=True,
+        help_text="Plot size of listing (square feet / meters)",
+    )
+    built_up_area = models.CharField(
+        max_length=250, blank=True, null=True,
+        help_text="Built-up area of listing (square feet / meters)",
+    )
 
-    # --- Property Details ------
-    road_name = models.CharField(_("road name"), max_length=255, blank=True, null=True)
-    land_no = models.CharField(_("road name"), max_length=255, blank=True, null=True)
-    plot_no = models.CharField(_("plot number"), max_length=255, blank=True, null=True)
-    plot_address = models.CharField(_("plot number"), max_length=255, blank=True, null=True)
-    
-    location_text = models.CharField(max_length=255, blank=True, null=True, help_text="The human-readable location string")
-    location_url = models.URLField(null=True, blank=True, max_length=1000, help_text="Link to property location (e.g., Google Maps URL)")
-    
-    # --- Description ---
-    title_description = models.CharField(max_length=350, blank=True, null=True, help_text="Title of the description")
-    description = models.TextField(blank=True, null=True, help_text="Things to do / Details")
+    # ------------------------------------------------------------------
+    # Pricing — Sale
+    #
+    # NOTE: `default=Decimal('0.00')` together with `null=True` is
+    #       ambiguous: "not set" can mean 0 or NULL. Cleaner is
+    #       null=True, default=None. Kept as-is to avoid breaking
+    #       existing data, but consider migrating later.
+    # ------------------------------------------------------------------
 
-    notes = models.CharField(max_length=350, blank=True, null=True, help_text="Notes of the description")
+    sale_price = models.DecimalField(
+        max_digits=14, decimal_places=2,
+        default=Decimal('0.00'), blank=True, null=True,
+    )
+    sale_price_sqft = models.DecimalField(
+        max_digits=12, decimal_places=2,
+        default=Decimal('0.00'), blank=True, null=True,
+    )
+    payment_method = models.CharField(
+        max_length=250, blank=True, null=True,
+        help_text="Payment method of listing",
+    )
+    service_charge = models.DecimalField(
+        max_digits=12, decimal_places=2,
+        default=Decimal('0.00'), blank=True, null=True,
+    )
 
-    # --- Legal & Location Compliance & permit ---
+    # ------------------------------------------------------------------
+    # Pricing — Rent
+    # ------------------------------------------------------------------
+
+    rent_price = models.DecimalField(
+        max_digits=12, decimal_places=2,
+        default=Decimal('0.00'), blank=True, null=True,
+    )
+    rent_price_yearly = models.DecimalField(
+        max_digits=12, decimal_places=2,
+        default=Decimal('0.00'), blank=True, null=True,
+    )
+    rent_type = models.CharField(
+        max_length=250, blank=True, null=True,
+        help_text="Type of rent (e.g., Monthly, Yearly)",
+    )
+
+    # ------------------------------------------------------------------
+    # Location (text)
+    # ------------------------------------------------------------------
+
+    municipality_no = models.CharField(
+        _("municipality_no"),
+        max_length=255, blank=True, null=True,
+    )
+    municipality = models.CharField(
+        _("municipality"),
+        max_length=255, blank=True, null=True,
+        help_text="Abu Dhabi",
+    )
+
+    # ------------------------------------------------------------------
+    # Location (FK hierarchy: AdZone -> Area -> Zone -> Sector)
+    # ------------------------------------------------------------------
+    # Looking at your CrmListing model:
+    # AdZone, Area, Zone, Sector are linked together by Foreign Keys (Parent → Child). They are a geographical tree.
+
+    ad_zone = models.ForeignKey(
+        AdZone, on_delete=models.PROTECT,
+        related_name='properties',
+        null=True, blank=True,
+        help_text="External, Internal, Island",
+    )
+    area = models.ForeignKey(
+        Area, on_delete=models.PROTECT,
+        related_name='properties',
+        null=True, blank=True,
+        help_text="Al Reem Island",
+    )
+    zone = models.ForeignKey(
+        Zone, on_delete=models.PROTECT,
+        related_name='properties',
+        null=True, blank=True,
+        help_text="Marina Square",
+    )
     
-    permit_type = models.CharField(max_length=200, blank=True, null=True, help_text="Permit type")
-    permit_no = models.CharField(unique=True, max_length=200, blank=True, null=True, help_text="Permit No.")
-    permit_status = models.CharField(unique=True, max_length=200, blank=True, null=True, help_text="Permit Status/paid/approval/....")
+    sector = models.ForeignKey(
+        Sector, on_delete=models.PROTECT,
+        related_name='properties',
+        null=True, blank=True,
+        help_text="Sub zone / Ocean Square / sub-community",
+    )
+    ownership = models.ForeignKey(
+        Ownership, on_delete=models.PROTECT,
+        related_name='properties',
+        null=True, blank=True,
+        help_text="Freehold, Off-plan, Private",
+    )
+
+    project_name = models.CharField(
+        max_length=250, blank=True, null=True,
+        help_text="Project name in off-plan",
+    )
+
+    # ------------------------------------------------------------------
+    # Property Details
+    # ------------------------------------------------------------------
+
+    road_name = models.CharField(
+        _("road name"),
+        max_length=255, blank=True, null=True,
+    )
+    # FIX: verbose_name was wrongly copied from road_name.
+    land_no = models.CharField(
+        _("land no"),
+        max_length=255, blank=True, null=True,
+    )
+    plot_no = models.CharField(
+        _("plot number"),
+        max_length=255, blank=True, null=True,
+    )
+    # FIX: verbose_name was wrongly copied from plot_no.
+    plot_address = models.CharField(
+        _("plot address"),
+        max_length=255, blank=True, null=True,
+    )
+
+    location_text = models.CharField(
+        max_length=255, blank=True, null=True,
+        help_text="Human-readable location string",
+    )
+    location_url = models.URLField(
+        null=True, blank=True, max_length=1000,
+        help_text="Link to property location (e.g. Google Maps URL)",
+    )
+
+    # ------------------------------------------------------------------
+    # Description
+    # ------------------------------------------------------------------
+
+    title_description = models.CharField(
+        max_length=350, blank=True, null=True,
+        help_text="Title of the description",
+    )
+    description = models.TextField(
+        blank=True, null=True,
+        help_text="Things to do / Details",
+    )
+    notes = models.CharField(
+        max_length=350, blank=True, null=True,
+        help_text="Notes of the description",
+    )
+
+    # ------------------------------------------------------------------
+    # Legal / Permit
+    #
+    # FIX: `permit_status unique=True` is wrong — status is not unique.
+    #      If kept, only ONE listing in the DB could have "paid", only
+    #      one "approved", etc. The second would raise IntegrityError.
+    #
+    # NOTE on permit_no:
+    #   Same warning as unit_no — field-level `unique=True` + `null=True`
+    #   is fragile. Prefer a UniqueConstraint with condition=Q(isnull=False)
+    #   and normalize "" -> None in save().
+    # ------------------------------------------------------------------
+
+    permit_type = models.CharField(
+        max_length=200, blank=True, null=True,
+        help_text="Permit type",
+    )
+    permit_no = models.CharField(
+        unique=True,
+        max_length=200, blank=True, null=True,
+        help_text="Permit No.",
+    )
+    permit_status = models.CharField(
+        max_length=200, blank=True, null=True,
+        help_text="Permit Status / paid / approved / ...",
+    )
     title_deed = models.FileField(
+        # FIX: use the module-level callable directly. The old
+        # `_uuid_upload_path(...)` factory returned a closure that
+        # Django could not serialize into migrations.
         upload_to=listing_title_deed_upload_path,
-        null=True,
-        blank=True,
+        null=True, blank=True,
         validators=[
-            FileExtensionValidator(allowed_extensions=["pdf", "jpg", "jpeg", "png", "webp"]),
+            FileExtensionValidator(
+                allowed_extensions=["pdf", "jpg", "jpeg", "png", "webp"]
+            ),
             listing_validate_title_deed_size,
         ],
         help_text="Title deed document (PDF or image, max 10 MB)",
     )
     issue_expiry = models.DateField(null=True, blank=True)
-    property_finder = models.BooleanField(default=False, help_text="The Listing is inserted in PF")
-    
-    # --- Amenities (Boolean Fields) ---
+    property_finder = models.BooleanField(
+        default=False,
+        help_text="The Listing is inserted in Property Finder",
+    )
+
+    # ------------------------------------------------------------------
+    # Amenities (Boolean flags)
+    # ------------------------------------------------------------------
+
     central_ac = models.BooleanField(default=False)
     maids_room = models.BooleanField(default=False)
     built_in_wardrobes = models.BooleanField(default=False)
@@ -1278,57 +1677,235 @@ class CrmListing(models.Model):
     covered_parking = models.BooleanField(default=False)
     view_of_water = models.BooleanField(default=False)
 
-    # ✅ --- Media & Images ---
-    cover_image = models.ImageField(upload_to='listings/covers/', null=True, blank=True, help_text="Main cover image for the listing")
-    video_1 = models.FileField(upload_to='listings/videos/', null=True, blank=True)
-    video_2 = models.FileField(upload_to='listings/videos/', null=True, blank=True)
-    
-    # --- Audit ---
-    created_at = models.DateTimeField(auto_now_add=True, help_text="Date and time when the listing was created")
-    updated_at = models.DateTimeField(auto_now=True, help_text="Date and time when the listing was last updated")
-    updated_by = models.ForeignKey('Profile', on_delete=models.SET_NULL, null=True, blank=True, related_name='updated_listings', help_text="The person who updated the listing")
-    
+    # ------------------------------------------------------------------
+    # Media
+    #
+    # FIX: cover/video fields now use module-level upload_to callables
+    #      (previously they used the string 'listings/covers/' etc.,
+    #      which kept the original filename and caused collisions).
+    # ------------------------------------------------------------------
 
+    cover_image = models.ImageField(
+        upload_to=listing_cover_image_upload_path,
+        null=True, blank=True,
+        help_text="Main cover image for the listing",
+    )
+    video_1 = models.FileField(
+        upload_to=listing_video_upload_path,
+        null=True, blank=True,
+    )
+    video_2 = models.FileField(
+        upload_to=listing_video_upload_path,
+        null=True, blank=True,
+    )
+
+    # ------------------------------------------------------------------
+    # Audit
+    # ------------------------------------------------------------------
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        help_text="Date and time when the listing was created",
+    )
+    updated_at = models.DateTimeField(
+        auto_now=True,
+        help_text="Date and time when the listing was last updated",
+    )
+    updated_by = models.ForeignKey(
+        'Profile',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='updated_listings',
+        help_text="The person who updated the listing",
+    )
+
+    # ------------------------------------------------------------------
+    # Meta
+    # ------------------------------------------------------------------
     class Meta:
         verbose_name = _("CRM Listing")
         verbose_name_plural = _("CRM Listings")
         ordering = ("-created_at",)
 
+        # Indexes for the fields that will be filtered/sorted on most
+        # often (status, offer, category, FK hierarchy, reference).
+        indexes = [
+            models.Index(fields=["property_status"]),
+            models.Index(fields=["property_offer"]),
+            models.Index(fields=["property_category"]),
+            models.Index(fields=["reference_no"]),
+            models.Index(fields=["ad_zone"]),
+            models.Index(fields=["area"]),
+            models.Index(fields=["zone"]),
+            models.Index(fields=["sector"]),
+        ]
+
+    # ------------------------------------------------------------------
+    # Properties
+    # ------------------------------------------------------------------
+
+    @property
+    def followup_remaining_days(self):
+        """
+        Days between 'now' and owner_followup_date.
+
+          None  -> no follow-up scheduled
+          0     -> due today (or overdue, since clamped)
+          > 0   -> days remaining
+
+        NOTE: `max(delta, 0)` clamps overdue to 0. If you want overdue
+        to show as a negative number, return `delta` instead.
+        """
+        if not self.owner_followup_date:
+            return None
+        delta = (self.owner_followup_date.date() - timezone.now().date()).days
+        return max(delta, 0)
+
+    # ------------------------------------------------------------------
+    # Methods
+    # ------------------------------------------------------------------
+
     def save(self, *args, **kwargs):
-        if not self.reference:
-            self.reference = f"BC-S-{uuid.uuid4().hex[:8].upper()}"
+        # FIX: attribute is `reference_no`, not `reference`. The old
+        # code raised AttributeError on every save.
+        if not self.reference_no:
+            self.reference_no = f"BC-S-{uuid.uuid4().hex[:8].upper()}"
+
+        # FIX: normalize "" -> None so that `unique=True` on nullable
+        # fields (unit_no, permit_no) doesn't blow up on the SECOND
+        # blank row. Empty strings are treated as real values by a
+        # UNIQUE index; NULLs are not.
+        if not self.unit_no:
+            self.unit_no = None
+        if not self.permit_no:
+            self.permit_no = None
+
         super().save(*args, **kwargs)
 
+    def clean(self):
+        """Enforce the AdZone -> Area -> Zone -> Sector hierarchy."""
+        super().clean()
+
+        if self.area and self.ad_zone and self.area.ad_zone_id != self.ad_zone_id:
+            raise ValidationError(
+                {"area": _("Selected area does not belong to the selected Ad Zone.")}
+            )
+        if self.zone and self.area and self.zone.area_id != self.area_id:
+            raise ValidationError(
+                {"zone": _("Selected zone does not belong to the selected area.")}
+            )
+        if self.sector and self.zone and self.sector.sector_id != self.zone_id:
+            raise ValidationError(
+                {"sector": _("Selected sector does not belong to the selected zone.")}
+            )
+
     def __str__(self):
-        # ✅ Improved: Uses reference or unit_no to avoid "None - None"
-        return self.reference or self.unit_no or f"Listing {self.pk}"
+        # FIX: attribute is `reference_no`, not `reference`.
+        return self.reference_no or self.unit_no or f"Listing {self.pk}"
 
 
-# ✅ CHILD MODEL FOR GALLERY IMAGES
+# ---------------------------------------------------------------------------
+# Child model — gallery images
+# ---------------------------------------------------------------------------
+
 class ListingImage(models.Model):
     listing = models.ForeignKey(
-        CrmListing, 
-        on_delete=models.CASCADE, 
-        related_name='gallery_images'
+        CrmListing,
+        on_delete=models.CASCADE,
+        related_name='gallery_images',
     )
-    image = models.ImageField(upload_to='listings/gallery/')
+    # FIX: use a module-level callable, not the string 'listings/gallery/'.
+    image = models.ImageField(upload_to=listing_gallery_image_upload_path)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        # ✅ Fixed: Ascending order so image_1 shows first, image_2 shows second, etc.
-        ordering = ['created_at'] 
+        # Ascending order so image_1 shows first, image_2 second, etc.
+        ordering = ['created_at']
+        verbose_name = _("Listing Image")
+        verbose_name_plural = _("Listing Images")
 
     def __str__(self):
-        return f"Image for {self.listing.reference} - {self.id}"
-
-
-
+        # FIX: field is `reference_no`, not `reference`.
+        return f"Image for {self.listing.reference_no} - {self.id}"
 
 
 # Solution	Free Tier / Quota	Credit Card Required?	Notes
 # OpenStreetMap + Leaflet	Completely Free (Nominatim geocoding has no hard monthly quota, but requires compliance with fair use policies)	❌ Not Required	No API Key needed, directly call public services 
 # Google Maps API	$200 monthly credit (approx. 10,000 free Autocomplete calls/month)	✅ Required (must bind card to enable billing)	Exceeding credit will incur charges 
 # Mapbox	50,000 map loads + 100,000 geocoding requests/month
+
+
+class CrmAgentListing(models.Model):
+    OFFER = [
+        ("sale", "Sale"),
+        ("rent", "Rent"),
+        ("rent_and_sale", "Rent and Sale"),
+    ]
+
+    # ------------------------------------------------------------------
+    # People & Relationships
+    # ------------------------------------------------------------------
+    created_by = models.ForeignKey(
+        "Profile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="who_created",
+        help_text="Person who created the listing",
+    )
+    listing_source = models.ForeignKey(
+        "Profile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="source_listings",
+        help_text="Listing source (agent sourced the property)",
+    )
+    # ------------------------------------------------------------------
+    # Property basics
+    # ------------------------------------------------------------------
+    title = models.CharField(max_length=250, default="", blank=True, help_text="Unit title")
+    bedrooms = models.PositiveIntegerField(null=True, blank=True, help_text="Number of bedrooms",)
+    bathrooms = models.PositiveIntegerField(null=True, blank=True, help_text="Number of bedrooms",)
+    property_offer = models.CharField(choices=OFFER, null=True, blank=True, max_length=250, help_text="Offer of property: sale, rent, or both",)
+    
+    # ------------------------------------------------------------------
+    # Location
+    # ------------------------------------------------------------------
+    zone  = models.CharField(max_length=250, default="", blank=True, help_text="Zone name (free text)")
+    location_text = models.CharField(max_length=255,blank=True, null=True, help_text="Human-readable location string",)
+    location_url = models.URLField(null=True, blank=True, max_length=1000, help_text="Link to property location (e.g. Google Maps URL)",)
+    
+    # ------------------------------------------------------------------
+    # Owner — text or FK? See note below
+    # ------------------------------------------------------------------
+    owner_phone = models.CharField(max_length=255, blank=True, null=True, help_text="Owner phone (as entered on the listing)",)
+    # ------------------------------------------------------------------
+    # Other Details
+    # ------------------------------------------------------------------
+    sales_no = models.PositiveIntegerField(null=True, blank=True, help_text="Number of sales",)
+    rent_no = models.PositiveIntegerField(null=True, blank=True, help_text="Number of rent",)
+    date_from = models.DateField(null=True, blank=True, help_text="Date from")
+    date_to   = models.DateField(null=True, blank=True, help_text="Date to")
+    # ------------------------------------------------------------------
+    # Audit
+    # ------------------------------------------------------------------
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Agent Listing"
+        verbose_name_plural = "Agent Listings"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["property_offer"]),
+            models.Index(fields=["zone"]),
+            models.Index(fields=["created_by"]),
+        ]
+
+    def __str__(self):
+        return self.title or f"Listing #{self.pk}"
+        
 
 
 #######################################################
@@ -1543,20 +2120,6 @@ class Account(models.Model):
 ###############################################################
 # Transaction Model
 ###############################################################
-# def generate_default_transaction_no():
-#     """Generate default transaction number starting from 101"""
-#     try:
-#         last_transaction = Transaction.objects.order_by('-id').first()
-#         if last_transaction and last_transaction.transaction_no:
-#             try:
-#                 last_no = int(last_transaction.transaction_no)
-#                 return str(last_no + 1)
-#             except (ValueError, TypeError):
-#                 return '101'
-#         return '101'
-#     except Exception:
-#         return '101'
-
 
 
 def generate_default_transaction_no():
@@ -1567,297 +2130,216 @@ def generate_default_transaction_no():
     return f"TRX-{timestamp}-{random_num}"  # e.g., TRX-240831-A1B2 (14 chars)
 
 
+
 class Transaction(models.Model):
+    # ---------- Type constants -------------------
     WITHDRAW = "withdraw"
     DEPOSIT = "deposit"
-    
-    BANKS = "banks"
-    CASH = "cash"
-    
+
     TYPE_CHOICES = [
         (DEPOSIT, "Deposit / Income"),
         (WITHDRAW, "Withdraw / Expense"),
     ]
-    
+
+    # ---------- Payment method constants ----------
+    BANK_TRANSFER = "bank_transfer"
+    CASH = "cash"
+    CARD = "card"
+    WALLET = "wallet"
+    CHEQUE = "cheque"
+
     PAYMENT_METHOD_CHOICES = [
-        (BANKS, "Banks"),
+        (BANK_TRANSFER, "Bank Transfer"),
         (CASH, "Cash"),
+        (CARD, "Card"),
+        (WALLET, "Wallet"),
+        (CHEQUE, "Cheque"),
     ]
-    
-    # Auto-generated transaction number - ensure it's not longer than 20 chars
-    # transaction_no = models.CharField(
-    #     max_length=20,  # Keep as 20
-    #     unique=True,
-    #     editable=False,
-    #     default=generate_default_transaction_no,
-    #     help_text="Auto-generated transaction number"
-    # )
-    
+
+    # ---------- Core identifiers ----------
     transaction_no = models.CharField(
-    max_length=20,
-    unique=True,
-    editable=True,
-    help_text="Manual transaction number"
-)
-    
-    transaction_date = models.DateField(
-        help_text="Date of the transaction"
+        max_length=20,
+        unique=True,
+        editable=True,
+        help_text="Manual transaction number",
     )
-    
-    type = models.CharField(
-        max_length=10,
-        choices=TYPE_CHOICES,
-        help_text="Type of transaction (deposit or withdraw)"
-    )
-    
-    
+    transaction_date = models.DateField(help_text="Date of the transaction")
+    transaction_month = models.CharField(max_length=10, null=True, blank=True,)
+    transaction_type = models.CharField(max_length=10, choices=TYPE_CHOICES, help_text="Type of transaction (deposit or withdraw)",)
+
+    # ---------- Amounts ----------
     subtotal = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        default=0.00,
-        validators=[MinValueValidator(0.01)],
-        help_text="Transaction amount"
+        max_digits=12, decimal_places=2, default=0.00,
+        validators=[MinValueValidator(0)],
+        help_text="Subtotal before VAT",
     )
     vat = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        default=0.00,
-        validators=[MinValueValidator(0.01)],
-        help_text="Transaction amount"
+        max_digits=12, decimal_places=2, default=0.00,
+        validators=[MinValueValidator(0)],
+        help_text="VAT amount",
     )
-    
-    
     amount = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        default=0.00,
-        validators=[MinValueValidator(0.01)],
-        help_text="Transaction amount"
+        max_digits=12, decimal_places=2, default=0.00,
+        validators=[MinValueValidator(0)],
+        help_text="Total amount (subtotal + vat), computed in save()",
     )
-    
     amount_deposit = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        default=0.00,
-        validators=[MinValueValidator(0.01)],
-        help_text="Deposit amount"
+        max_digits=12, decimal_places=2, default=0.00,
+        validators=[MinValueValidator(0)],
+        help_text="Deposit amount (0 if this is a withdraw)",
     )
-    
     amount_withdraw = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        default=0.00,
-        validators=[MinValueValidator(0.01)],
-        help_text="Withdraw amount"
+        max_digits=12, decimal_places=2, default=0.00,
+        validators=[MinValueValidator(0)],
+        help_text="Withdraw amount (0 if this is a deposit)",
     )
-    
+
     amount_to_arabic = models.CharField(
-        max_length=255,  # Increased to 255 to avoid truncation
-        help_text="Amount number to arabic language",
-        blank=True,
-        null=True
+        max_length=255, blank=True, default="",
+        help_text="Amount number in Arabic words (computed in save())",
     )
     amount_to_english = models.CharField(
-        max_length=255,  # Increased to 255 to avoid truncation
-        help_text="Amount number to english language",
-        blank=True,
-        null=True
+        max_length=255, blank=True, default="",
+        help_text="Amount number in English words (computed in save())",
     )
-    
+
     currency = models.CharField(
-        max_length=10,
-        default="AED",
+        max_length=10, default="AED",
         choices=[
-            ('AED', 'UAE Dirham'),
-            ('USD', 'US Dollar'),
-            ('EUR', 'Euro'),
-            ('SAR', 'Saudi Riyal'),
+            ("AED", "UAE Dirham"),
+            ("USD", "US Dollar"),
+            ("EUR", "Euro"),
+            ("SAR", "Saudi Riyal"),
         ],
-        help_text="Currency of the transaction"
+        help_text="Currency of the transaction",
     )
-    
+
     payment_method = models.CharField(
-        max_length=10,
+        max_length=20,
         choices=PAYMENT_METHOD_CHOICES,
-        help_text="Type of payment (banks or cash)"
+        null=True,
+        blank=True,
     )
 
-    # Account From and To as CharFields
-    # 🔧 CHANGED: Added default='' to fix migration
+    # ---------- Accounts ----------
     account_from = models.CharField(
-        max_length=255, 
-        blank=True, 
-        default='',  # ← ADDED: Default for migration
-        verbose_name="From Account"
+        max_length=255, blank=True, default="", verbose_name="From Account",
     )
-    
-    # 🔧 CHANGED: Added default='' to fix migration
     account_to = models.CharField(
-        max_length=255, 
-        blank=True, 
-        default='',  # ← ADDED: Default for migration
-        verbose_name="To Account"
+        max_length=255, blank=True, default="", verbose_name="To Account",
     )
-        
-    # CashBox (used for Deposit via Cash or Withdraw via Cash)
+
     cashbox = models.ForeignKey(
-        'CashBox',
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
+        "CashBox", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="transactions",
-        help_text="CashBox used for Cash transactions"
+        help_text="CashBox used for Cash transactions",
     )
-    
-    # Bank field (required if payment_method is banks)
     bank = models.ForeignKey(
-        'Bank',
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
+        "Bank", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="transactions_bank",
-        help_text="Bank used on this transaction (required if payment_method is banks)"
+        help_text="Bank used on this transaction (required if payment_method is bank_transfer)",
     )
-    
-    # Check-related fields
-    has_check = models.BooleanField(
-        default=False,
-        help_text="Check if transaction has a check"
-    )
-    
-    # 🔧 CHANGED: Added default='' to fix migration
-    check_no = models.CharField(
-        max_length=50,
-        blank=True,
-        default='',  # ← ADDED: Default for migration
-        help_text="Check number"
-    )
-    
-    # 🔧 CHANGED: Added default='' to fix migration
-    check_bank = models.CharField(
-        max_length=100,
-        blank=True,
-        default='',  # ← ADDED: Default for migration
-        help_text="Bank name on the check"
-    )
-    
-    # 🔧 CHANGED: Added default='2024-01-01' to fix migration (DateField needs valid date!)
+
+    # ---------- Check ----------
+    has_check = models.BooleanField(default=False)
+    check_no = models.CharField(max_length=50, blank=True, default="")
+    check_bank = models.CharField(max_length=100, blank=True, default="")
     check_date = models.DateField(
-        blank=True,
-        default='2024-01-01',  # ← ADDED: Default for migration (DateField!)
-        help_text="Date on the check"
+        null=True, blank=True,             # ✅ no forced default
+        help_text="Date on the check (only if has_check=True)",
     )
-    
+
+    # ---------- Description ----------
     statement = models.CharField(
-        max_length=100,
-        help_text="Transaction description or statement"
+        max_length=100, help_text="Transaction description or statement",
     )
-    
-    # Person fields 
-    # Withdraw
+
+    # ---------- Persons ----------
     person_receipt = models.CharField(
-        max_length=100,
-        null=True,
-        blank=True,
-        help_text="Person who received the amount"
+        max_length=100, null=True, blank=True,
+        help_text="Person who received the amount",
     )
-    
-    # 🔧 CHANGED: Added default='' to fix migration
     person_deliver = models.CharField(
-        max_length=100,
-        blank=True,
-        default='',  # ← ADDED: Default for migration
-        help_text="Person who delivered the amount"
+        max_length=100, blank=True, default="",
+        help_text="Person who delivered the amount",
     )
-    
-    # Signature fields (base64 encoded)
+
+    # ---------- Signatures ----------
     user_signature = models.TextField(
-        null=True,
-        blank=True,
-        help_text="Signature of the transaction user (base64 encoded)"
+        null=True, blank=True,
+        help_text="Signature of the transaction user (base64 encoded)",
     )
-    
     manager_signature = models.TextField(
-        null=True,
-        blank=True,
-        help_text="Signature of the transaction manager (base64 encoded)"
+        null=True, blank=True,
+        help_text="Signature of the transaction manager (base64 encoded)",
     )
-    
     second_person_signature = models.TextField(
-        null=True,
-        blank=True,
-        help_text="Signature of the person who received the amount (base64 encoded)"
+        null=True, blank=True,
+        help_text="Signature of the person who received the amount (base64 encoded)",
     )
-    # Frontend sends only the Base64 string (or the full data:image/...;base64, prefix — pick one convention and stick to it).
-    
-    # Document fields
-    has_document = models.BooleanField(
-        default=False,
-        help_text="Check if transaction has a document"
-    )
+
+    # ---------- Document ----------
+    has_document = models.BooleanField(default=False)
     document = models.ImageField(
-        upload_to='transactions/documents/',
-        null=True,
-        blank=True,
-        help_text="Upload scanned document or receipt"
+        upload_to="transactions/documents/", null=True, blank=True,
+        help_text="Upload scanned document or receipt",
     )
-    
-    # 🔧 CHANGED: Added default='' to fix migration
     document_no = models.CharField(
-        max_length=50,
-        blank=True,
-        default='',  # ← ADDED: Default for migration
+        max_length=50, blank=True, default="", null=True,
         help_text="Document or reference number",
-        null=True
     )
-    
-    # User who created the transaction
+
+    # ---------- Ownership ----------
     transaction_user = models.ForeignKey(
-        User,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
+        User, on_delete=models.SET_NULL, null=True, blank=True,
         related_name="transactions_created",
-        help_text="User who created this transaction"
+        help_text="User who created this transaction",
     )
-
-    confirmation = models.BooleanField(default = False, help_text="confirmation status")
+    confirmation = models.BooleanField(
+        default=False, help_text="Confirmation status",
+    ) 
     confirmation_user = models.ForeignKey(
-        User,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
+        User, on_delete=models.SET_NULL, null=True, blank=True,
         related_name="transactions_confirmed",
-        help_text="User who confirmed this transaction"
+        help_text="User who confirmed this transaction",
     )
 
-    # Timestamps
-    created_at = models.DateTimeField(
-        auto_now_add=True,
-        help_text="Date and time when the transaction was created"
-    )
-    
-    updated_at = models.DateTimeField(
-        auto_now=True,
-        help_text="Date and time when the transaction was last updated"
-    )
-    
+    # ---------- Timestamps ----------
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
     notes = models.TextField(
-        blank=True,
-        null=True,
-        help_text="Additional notes about the transaction"
+        blank=True, null=True,
+        help_text="Additional notes about the transaction",
     )
-    
-    def __str__(self):
-        return f"{self.transaction_no} - {self.statement[:50]}"
-    
-    def save(self, *args, **kwargs):
-        # Ensure transaction_no is not too long
-        if self.transaction_no and len(self.transaction_no) > 20:
-            # Truncate or regenerate
-            self.transaction_no = self.transaction_no[:20]
-        super().save(*args, **kwargs)
 
+    def __str__(self):
+        return f"{self.transaction_no} - {(self.statement or '')[:50]}"
+
+    def save(self, *args, **kwargs):
+        # ---- Compute total ----
+        self.amount = (self.subtotal or 0) + (self.vat or 0)
+
+        # ---- Split into deposit / withdraw ----
+        if self.transaction_type == self.DEPOSIT:
+            self.amount_deposit = self.amount
+            self.amount_withdraw = 0
+        elif self.transaction_type == self.WITHDRAW:
+            self.amount_withdraw = self.amount
+            self.amount_deposit = 0
+
+        # ---- Compute number-to-words (if you have a helper) ----
+        # from .utils import number_to_arabic_words, number_to_english_words
+        # self.amount_to_arabic = number_to_arabic_words(self.amount, self.currency)
+        # self.amount_to_english = number_to_english_words(self.amount, self.currency)
+
+        # ---- Normalize check fields ----
+        if not self.has_check:
+            self.check_no = ""
+            self.check_bank = ""
+            self.check_date = None
+
+        super().save(*args, **kwargs)
 
 
 # Customers 
@@ -2184,6 +2666,14 @@ class Unit(models.Model):
 
 
 class Rental(models.Model):
+    owner = models.ForeignKey(
+        Owner,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="rental_owner",
+        help_text="Owner who owns this building"
+    )
     name = models.CharField(max_length=100, help_text="Rental name", null=True,)
     nationality = models.CharField(max_length=100, help_text="Rental location", null=True,)
     phone_1 = models.CharField(max_length=100, help_text="Rental phone number", null=True,)
@@ -2212,7 +2702,6 @@ class Rental(models.Model):
     
     def __str__(self):
         return self.name
-
 
 
 
@@ -2364,6 +2853,15 @@ class Maintenance(models.Model):
     date = models.DateField(null=True, blank=True)
     location = models.CharField(max_length=500, help_text="Maintenance location", null=True, blank=True)
     notes = models.CharField(max_length=500, help_text="Maintenance notes", null=True, blank=True)
+
+    start_time = models.TimeField(
+        null=True,
+        blank=True,
+    )
+    late = models.BooleanField(
+        default=False,
+        help_text="late time",
+    )
 
     class Meta:
         verbose_name = _("Maintenance")
@@ -2837,7 +3335,239 @@ class Monitor(models.Model):
         return f"Monitoring for Lead {self.lead_no}"
 
 
-        
+
+
+class Visit(models.Model):
+    visit_date = models.DateField(
+        null=True,
+        blank=True,
+    )
+    employee = models.CharField(
+        max_length=100,
+        help_text="Employee Definition",
+        null=True,
+        blank=True,
+    )
+    place = models.CharField(
+        max_length=100,
+        help_text="Place Definition",
+        null=True,
+        blank=True,
+    )
+    start_time = models.TimeField(
+        null=True,
+        blank=True,
+    )
+    end_time = models.TimeField(
+        null=True,
+        blank=True,
+    )
+    late = models.BooleanField(
+        null=True,
+        blank=True,
+        default=False,
+        help_text="late time",
+    )
+    result = models.BooleanField(
+        null=True,
+        blank=True,
+        default=False,
+        help_text="Visit has result or not?",
+    )
+    followup = models.BooleanField(
+        null=True,
+        blank=True,
+        default=False,
+        help_text="Visit need followup or not?",
+    )
+    notes = models.CharField(
+        max_length=100,
+        help_text="Notes and comments",
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        verbose_name = "Visit"
+        verbose_name_plural = "Visits"
+        ordering = ("-visit_date",)
+
+    def __str__(self):
+        return f"Visit #{self.pk} — {self.employee or 'N/A'} @ {self.place or 'N/A'}"
+
+
+
+
+
+class Interviews(models.Model):
+    """
+    Scheduled interviews with candidates.
+
+    NOTE on naming: Django convention prefers singular model names
+    (`Interview`). Kept as `Interviews` here to avoid a rename migration.
+    """
+
+    # ------------------------------------------------------------------
+    # Scheduling
+    # ------------------------------------------------------------------
+
+    # FIX: was nullable — an interview with no date is unqueryable.
+    # If you have existing NULL rows, backfill them BEFORE deploying
+    # this change, or keep null=True until cleanup is done.
+    interview_date = models.DateField(
+        help_text=_("Date of the interview"),
+    )
+
+    # ------------------------------------------------------------------
+    # Candidate
+    # ------------------------------------------------------------------
+
+    # NOTE: `candidate` and `candidate_contact` are free-text.
+    # If a `Candidate` model exists (or is planned), replace with a FK:
+    #     candidate = models.ForeignKey("Candidate", on_delete=models.CASCADE, related_name="interviews")
+    # Keep free-text only if interviews can involve candidates outside
+    # the CRM.
+    candidate = models.CharField(
+        max_length=100,
+        help_text=_("Candidate name"),
+        null=True,
+        blank=True,
+    )
+    candidate_contact = models.CharField(
+        max_length=100,
+        help_text=_("Candidate contact (phone or email)"),
+        null=True,
+        blank=True,
+    )
+
+    # ------------------------------------------------------------------
+    # Flags
+    # ------------------------------------------------------------------
+
+    # FIX: `exclude` shadows Django's QuerySet.exclude() in readers'
+    # minds. Rename to `is_excluded` if no external code depends on
+    # the old name. Indexed because it will be filtered often.
+    exclude = models.BooleanField(
+        null=True,
+        blank=True,
+        default=False,
+        db_index=True,
+        help_text=_("Excluded from active interview lists استبعاد"),
+    )
+
+    # ------------------------------------------------------------------
+    # Follow-up
+    # ------------------------------------------------------------------
+
+    followup = models.BooleanField(
+        null=True,
+        blank=True,
+        default=False,
+        db_index=True,
+        help_text=_("Candidate needs a follow-up"),
+    )
+    followup_date = models.DateField(
+        null=True,
+        blank=True,
+        help_text=_("Date the follow-up is scheduled for"),
+    )
+
+    # ------------------------------------------------------------------
+    # Audit
+    # ------------------------------------------------------------------
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        help_text=_("Date and time when the interview was created"),
+    )
+    updated_at = models.DateTimeField(
+        auto_now=True,
+        help_text=_("Date and time when the interview was last updated"),
+    )
+
+    # ------------------------------------------------------------------
+    # Computed
+    # ------------------------------------------------------------------
+
+    @property
+    def followup_remaining_days(self):
+        """
+        Days between today and followup_date.
+
+            None -> no follow-up date set
+            < 0  -> overdue (only if you keep negative values)
+            0    -> due today
+            > 0  -> days remaining
+
+        Clamped to >= 0 to match CrmListing's property behavior.
+        """
+        if not self.followup_date:
+            return None
+        from django.utils import timezone
+        delta = (self.followup_date - timezone.localdate()).days
+        return max(delta, 0)
+
+    # ------------------------------------------------------------------
+    # Meta
+    # ------------------------------------------------------------------
+
+    class Meta:
+        verbose_name = _("Interview")
+        verbose_name_plural = _("Interviews")
+        ordering = ("-interview_date", "-created_at")
+
+        indexes = [
+            models.Index(fields=["interview_date"]),
+            # Composite index for "follow-ups due today / this week"
+            # dashboard queries.
+            models.Index(fields=["followup", "followup_date"]),
+            models.Index(fields=["exclude"]),
+        ]
+
+    # ------------------------------------------------------------------
+    # Methods
+    # ------------------------------------------------------------------
+
+    def clean(self):
+        """Cross-field validation for followup state."""
+        super().clean()
+
+        # Followup enabled -> date required.
+        if self.followup and not self.followup_date:
+            raise ValidationError(
+                {
+                    "followup_date": _(
+                        "Follow-up date is required when followup is enabled."
+                    )
+                }
+            )
+
+        # Date set but flag off -> likely a mistake.
+        if not self.followup and self.followup_date:
+            raise ValidationError(
+                {
+                    "followup": _(
+                        "Set followup=True if you provide a followup date."
+                    )
+                }
+            )
+
+    def save(self, *args, **kwargs):
+        """Normalize empty strings on nullable FK-ish fields."""
+        # Consistency with CrmListing: treat "" as NULL so queries
+        # like `candidate__isnull=True` work as expected.
+        if not self.candidate:
+            self.candidate = None
+        if not self.candidate_contact:
+            self.candidate_contact = None
+
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return (
+            f"{self.candidate or 'Interview'} on "
+            f"{self.interview_date or 'TBD'}"
+        )
 
 
 # created_at field WHEN migrations: 
@@ -2850,3 +3580,4 @@ class Monitor(models.Model):
 
 # text
 # timezone.now
+

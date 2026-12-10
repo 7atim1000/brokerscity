@@ -1,5 +1,12 @@
 from rest_framework import serializers
+
 from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
+User = get_user_model()
+
+from rest_framework.pagination import PageNumberPagination
+from django.contrib.auth import authenticate
+from django.db import transaction
 from .models import (
     # Accounts
     Profile, Account, AccountCategory,
@@ -10,34 +17,27 @@ from .models import (
     # Property
     Building, Unit, Rental, Rent, MonthlyPayment, Maintenance, 
     # Misc
-    WhatsAppMessage, Slider, Offersale, OfferInstallment, OfferFee, PaymentPlan,
+    WhatsAppMessage, Slider, 
+    # Sale Offers
+    Offersale, OfferInstallment, OfferFee, PaymentPlan,
     # Monitoring
-    Monitor, Property, WorkLogComment, DailyWorkLog, Permission, PropertyColdCalls,
-    PropertyWantedArea, AdLead, LandingPageConfig, 
+    Monitor, Visit, Property, WorkLogComment, DailyWorkLog, Permission, PropertyColdCalls,
+    PropertyWantedArea, AdLead, LandingPageConfig, Interviews,
 
     # CRM | # Assuming you have Comment and Activity models
     Lead, Comment, Activity, CrmOwner, CrmListing, ListingImage,
-    ArchiveOwner, PermitNo, ArchiveProperty
+    ArchiveOwner, PermitNo, ArchiveProperty, AdZone, Area, Zone, Sector, Ownership, Property,
+    AdZone, Area, Zone, Sector, Ownership, CrmAgentListing
+    
 
 )
 
 
-from decimal import Decimal, InvalidOperation
-from rest_framework.pagination import PageNumberPagination
-from django.db.models import Sum, Count
-from datetime import timedelta
-from django.utils import timezone
-from django.db import transaction as db_transaction
-
-from django.contrib.auth import authenticate
 
 
 #################################################
 # Start Authentication + Permission 
 #################################################
-
-
-
 
 class PermissionSerializer(serializers.ModelSerializer):
     """Full serializer — used for create, update, and list."""
@@ -78,6 +78,13 @@ class PermissionSerializer(serializers.ModelSerializer):
             "update_lead_stage",
             "update_lead_responsible",
             "delete_lead",
+
+            # Locations
+            "view_all_AdZone",
+            "view_all_area",
+            "view_all_zone",
+            "view_all_sector",
+            "view_all_ownership",
             
             # CRM Listing
             "view_all_listing",
@@ -86,15 +93,30 @@ class PermissionSerializer(serializers.ModelSerializer):
             "update_listing",
             "delete_listing",
             "confirm_listing",
+            "dashboard_all_listing",
+            "dashboard_my_listing",
+
+            
+            # Listing Summary
+            "view_all_agent_listing",
+            "view_all_agent_listing_summary",
+            "create_new_listing_agent",
+            "update_listing_agent",
+            "delete_listing_agent",
+            
+
             
             "view_all_listing_owners",
             "view_my_listing_owners",
             "create_new_listing_owners",
             "update_listing_owners",
             "delete_listing_owners",
+            
+            
 
             "view_all_archive_owners",
             "view_my_archive_owners",
+            
             "create_bulk_archive_owners",
             "update_bulk_responsibility_archive_owners",
             "delete_bulk_archive_owners",
@@ -110,6 +132,13 @@ class PermissionSerializer(serializers.ModelSerializer):
             "create_new_permit_number",
             "update_permit_number",
             "delete_permit_number",
+
+            # Interviews
+            "view_all_interviews",
+            "create_new_interview",
+            "update_interview",
+            "delete_interview",
+
 
             "created_at",
             "updated_at",
@@ -402,11 +431,9 @@ class RegisterSerializer(serializers.ModelSerializer):
 # =======================================
 # MANAGER UPDATE — Manager can change role + permissions
 # =======================================
-from rest_framework import serializers
-from django.contrib.auth import get_user_model
 
 
-User = get_user_model()
+
 
 class ManagerUserUpdateSerializer(serializers.ModelSerializer):
     """
@@ -774,119 +801,10 @@ class CrmOwnerSerializer(serializers.ModelSerializer):
 
         return attrs
 
+
+
+
 # Archive Owner
-
-# class ArchiveOwnerSerializer(serializers.ModelSerializer):
-#     # ✅ Custom field to display the responsible person's name
-#     responsibility_name = serializers.SerializerMethodField()
-
-#     class Meta:
-#         model = ArchiveOwner
-#         # ✅ Explicitly listing all fields ensures the new fields are included 
-#         # in both GET responses and POST/PATCH requests.
-        
-#         # fields List
-#         fields = [
-#     'id',
-#     'owner_type',
-#     'name',
-#     'company',
-#     'phone',
-    
-#     # Property Information
-#     'property_category',
-#     'property_offer',
-#     'sale_price',
-#     'rent_price',
-#     'unit_no',
-#     'refrence_no',
-    
-#     # Location Details
-#     'municipality',
-#     'municipality_no',
-#     'zone',
-#     'plot_no',
-#     'land_no',
-#     'road_name',
-#     'plot_address',
-#     'area',
-#     'community',
-#     'sub_community',
-   
-#     # Description & Notes
-#     'description',
-#     'property_location',
-#     'remarks',
-#     'last_communication_date',
-    
-#     # Assigned
-#     'listing_source',
-#     'updated_by',
-#     'responsibility',
-#     #'responsibility_name',  # Custom field (SerializerMethodField)
-    
-#     # Audit Fields
-#     'created_by',
-#     # 'created_by_name',      # ✅ ADDED: Custom field (SerializerMethodField) to show who created it
-#     'created_at',
-#     'updated_at',
-# ]
-        
-#         # ✅ Prevent the frontend from overriding auto-generated / audit fields
-#         read_only_fields = [
-#             'id', 
-#             'created_at', 
-#             'updated_at', 
-#             'created_by', 
-#             'updated_by',
-#         ]
-
-#     def get_responsibility_name(self, obj):
-#         """
-#         Safely fetches the full name of the assigned user by navigating 
-#         through the Profile -> User relationship.
-#         """
-#         try:
-#             profile = obj.responsibility
-#             if not profile:
-#                 return "Unassigned"
-            
-#             # Access the standard Django User model linked via OneToOneField
-#             user = getattr(profile, 'user', None)
-#             if not user:
-#                 return "Unassigned"
-
-#             first_name = getattr(user, 'first_name', '') or ''
-#             last_name = getattr(user, 'last_name', '') or ''
-#             username = getattr(user, 'username', '') or ''
-            
-#             full_name = f"{first_name} {last_name}".strip()
-#             return full_name if full_name else username
-
-#         except Exception as e:
-#             print(f"Error fetching responsibility_name: {e}")
-#             return "Unassigned"
-
-#     def validate(self, attrs):
-#         """
-#         Custom validation to provide clean error messages to the frontend.
-#         """
-#         owner_type = attrs.get('owner_type', getattr(self.instance, 'owner_type', 'individual'))
-#         company = attrs.get('company', getattr(self.instance, 'company', None))
-#         phone = attrs.get('phone', getattr(self.instance, 'phone', None))
-
-#         if owner_type == 'company' and not company:
-#             raise serializers.ValidationError(
-#                 {"company": "Company name is required for company owners."}
-#             )
-        
-#         if owner_type == 'individual' and not phone:
-#             raise serializers.ValidationError(
-#                 {"phone": "Phone is required for individual owners."}
-#             )
-
-#         return attrs
-
 class ArchiveOwnerSerializer(serializers.ModelSerializer):
     # ✅ Custom fields
     responsibility_name = serializers.SerializerMethodField()
@@ -1014,53 +932,530 @@ class ArchiveOwnerSerializer(serializers.ModelSerializer):
         return attrs
 
         
-                
+# Listing Areas and Locations
+# ---------------------------------------------------------------------------
+# Location hierarchy (nested read-only views for GET responses)
+# ---------------------------------------------------------------------------
+
+
+class AdZoneSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AdZone
+        fields = ['id', 'name', 'code', 'is_active']
+
+
+class AreaSerializer(serializers.ModelSerializer):
+    ad_zone_name = serializers.CharField(source='ad_zone.name', read_only=True)
+
+    class Meta:
+        model = Area
+        fields = ['id', 'ad_zone', 'ad_zone_name', 'name', 'is_active']
+
+
+class ZoneSerializer(serializers.ModelSerializer):
+    area_name = serializers.CharField(source='area.name', read_only=True)
+
+    class Meta:
+        model = Zone
+        fields = ['id', 'area', 'area_name', 'name', 'is_active']
+
+
+class SectorSerializer(serializers.ModelSerializer):
+    zone_name = serializers.CharField(source='zone.name', read_only=True)
+
+    class Meta:
+        model = Sector
+        fields = ['id', 'zone', 'zone_name', 'name', 'is_active']
+
+
+class OwnershipSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Ownership
+        fields = ['id', 'name', 'description', 'is_active']
+
+
+
+                        
 #########################
 # CRM Listing Parent and Image Child
 #########################
 
-# ==========================================
-# 1. CHILD SERIALIZER (Gallery Images)
-# ==========================================
+# ---------------------------------------------------------------------------
+# Listing image (gallery)
+# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Nested read-only serializers
+# ---------------------------------------------------------------------------
+
 class ListingImageSerializer(serializers.ModelSerializer):
+
     class Meta:
         model = ListingImage
-        fields = ['id', 'image', 'created_at']
-        read_only_fields = ['id', 'created_at']
+        fields = ["id", "listing", "image", "created_at"]
+        read_only_fields = ["id", "created_at"]
 
 
-# ==========================================
-# 2. PARENT SERIALIZER (CRM Listing)
-# ==========================================
+
+
+# ---------------------------------------------------------------------------
+# CRM Listing serializer
+# ---------------------------------------------------------------------------
+
 class CrmListingSerializer(serializers.ModelSerializer):
-    # ✅ Nest the child images so they return in the GET response
+
+    # --------------------------------------------------------------
+    # Nested read-only objects (GET responses only)
+    # --------------------------------------------------------------
+
     gallery_images = ListingImageSerializer(many=True, read_only=True)
-    
-    # Optional: Show human-readable names for ForeignKeys instead of just IDs
-    created_by_name = serializers.CharField(source='created_by.full_name', read_only=True)
-    listing_owner_name = serializers.CharField(source='listing_owner.name', read_only=True)
+
+    ad_zone_detail   = AdZoneSerializer(source="ad_zone",       read_only=True)
+    area_detail      = AreaSerializer(source="area",            read_only=True)
+    zone_detail      = ZoneSerializer(source="zone",            read_only=True)
+    sector_detail    = SectorSerializer(source="sector",        read_only=True)
+    ownership_detail = OwnershipSerializer(source="ownership",  read_only=True)
+
+    # --------------------------------------------------------------
+    # Human-readable helper fields
+    # --------------------------------------------------------------
+
+    created_by_name    = serializers.SerializerMethodField()
+    listing_owner_name = serializers.SerializerMethodField()
+    updated_by_name    = serializers.SerializerMethodField()
+
+    # --------------------------------------------------------------
+    # Choice labels (nice for the frontend)
+    # --------------------------------------------------------------
+
+    property_status_display   = serializers.CharField(source="get_property_status_display",   read_only=True)
+    property_offer_display    = serializers.CharField(source="get_property_offer_display",    read_only=True)
+    property_category_display = serializers.CharField(source="get_property_category_display", read_only=True)
+
+    # --------------------------------------------------------------
+    # Computed / convenience fields
+    # --------------------------------------------------------------
+
+    title_deed_url  = serializers.SerializerMethodField()
+    cover_image_url = serializers.SerializerMethodField()
+
+    # NEW — computed in the model, always accurate, never stale.
+    followup_remaining_days = serializers.SerializerMethodField()
 
     class Meta:
         model = CrmListing
-        fields = '__all__'
-        
-        # ✅ Prevent the frontend from overriding auto-generated/audit fields
+        fields = "__all__"
+
+        # Fields the client must NOT set (auto-generated, audit,
+        # or computed). Marking them read-only prevents accidental
+        # writes and keeps the writable surface explicit.
         read_only_fields = [
-            'id', 'reference', 'created_at', 'updated_at', 
-            'created_by', 'updated_by', 'gallery_images'
+            "id",
+            "reference_no",           # auto-generated in save()
+            "created_at",
+            "updated_at",
+            "created_by",
+            "updated_by",
+            "gallery_images",
+            "title_deed_url",
+            "cover_image_url",
+            "followup_remaining_days",  # computed property
         ]
 
+    # --------------------------------------------------------------
+    # Serializer method fields
+    # --------------------------------------------------------------
+
+    def get_created_by_name(self, obj):
+        if not obj.created_by:
+            return None
+        return getattr(obj.created_by, "full_name", None) or str(obj.created_by)
+
+    def get_listing_owner_name(self, obj):
+        if not obj.listing_owner:
+            return None
+        return getattr(obj.listing_owner, "name", None) or str(obj.listing_owner)
+
+    def get_updated_by_name(self, obj):
+        if not obj.updated_by:
+            return None
+        return getattr(obj.updated_by, "full_name", None) or str(obj.updated_by)
+
+    def get_title_deed_url(self, obj):
+        if not obj.title_deed:
+            return None
+        request = self.context.get("request")
+        if request:
+            return request.build_absolute_uri(obj.title_deed.url)
+        return obj.title_deed.url
+
+    def get_cover_image_url(self, obj):
+        if not obj.cover_image:
+            return None
+        request = self.context.get("request")
+        if request:
+            return request.build_absolute_uri(obj.cover_image.url)
+        return obj.cover_image.url
+
+    def get_followup_remaining_days(self, obj):
+        """
+        Delegates to the model property. Returns:
+            None -> no follow-up scheduled
+            0    -> due today (or overdue, clamped by model property)
+            > 0  -> days remaining
+        """
+        return obj.followup_remaining_days
+
+    # --------------------------------------------------------------
+    # Field-level validation
+    # --------------------------------------------------------------
+
+    def validate_unit_no(self, value):
+        """
+        Normalize '' -> None so the DB unique index allows multiple
+        'not set' rows (NULLs don't conflict). Mirrors model.save().
+        """
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_permit_no(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_property_status(self, value):
+        if value and value not in dict(CrmListing.STATUS_CHOICES):
+            raise serializers.ValidationError(
+                f"Invalid status. Allowed: {', '.join(dict(CrmListing.STATUS_CHOICES).keys())}"
+            )
+        return value
+
+    def validate_property_offer(self, value):
+        if value and value not in dict(CrmListing.OFFER):
+            raise serializers.ValidationError(
+                f"Invalid offer. Allowed: {', '.join(dict(CrmListing.OFFER).keys())}"
+            )
+        return value
+
+    def validate_property_category(self, value):
+        if value and value not in dict(CrmListing.CATEGORY):
+            raise serializers.ValidationError(
+                f"Invalid category. Allowed: {', '.join(dict(CrmListing.CATEGORY).keys())}"
+            )
+        return value
+
+    def validate_sale_price(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("Sale price cannot be negative.")
+        return value
+
+    def validate_rent_price(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("Rent price cannot be negative.")
+        return value
+
+    def validate_service_charge(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("Service charge cannot be negative.")
+        return value
+
+    # --------------------------------------------------------------
+    # Cross-field validation
+    # --------------------------------------------------------------
+
     def validate(self, attrs):
-        """Cross-field validation for Sale vs Rent pricing."""
-        offer_type = attrs.get('offer_type', getattr(self.instance, 'offer_type', None))
-        
-        # Example: If it's for rent, ensure rent_price is provided
-        if offer_type == 'rent' and not attrs.get('rent_price'):
-            raise serializers.ValidationError({"rent_price": "Rent price is required for rental listings."})
-            
+        """
+        Cross-field rules:
+          1. Sale listings must have sale_price > 0.
+          2. Rent listings must have rent_price > 0.
+          3. Location hierarchy must be consistent
+             (AdZone -> Area -> Zone -> Sector).
+          4. `need_followup=True` requires `owner_followup_date`.
+        """
+        instance = self.instance
+
+        # Resolve values with instance fallback for PATCH requests
+        def _get(field):
+            return attrs.get(field, getattr(instance, field, None) if instance else None)
+
+        offer = _get("property_offer")
+        sale_price = _get("sale_price")
+        rent_price = _get("rent_price")
+
+        # 1) Sale listings
+        if offer == "sale" and (sale_price is None or sale_price <= 0):
+            raise serializers.ValidationError(
+                {"sale_price": "Sale price must be greater than 0 for sale listings."}
+            )
+
+        # 2) Rent listings
+        if offer == "rent" and (rent_price is None or rent_price <= 0):
+            raise serializers.ValidationError(
+                {"rent_price": "Rent price must be greater than 0 for rental listings."}
+            )
+
+        # 3) Location hierarchy consistency
+        ad_zone = _get("ad_zone")
+        area    = _get("area")
+        zone    = _get("zone")
+        sector  = _get("sector")
+
+        if area and ad_zone and area.ad_zone_id != ad_zone.id:
+            raise serializers.ValidationError(
+                {"area": "Selected area does not belong to the selected Ad Zone."}
+            )
+        if zone and area and zone.area_id != area.id:
+            raise serializers.ValidationError(
+                {"zone": "Selected zone does not belong to the selected area."}
+            )
+        if sector and zone and sector.zone_id != zone.id:
+            raise serializers.ValidationError(
+                {"sector": "Selected sector does not belong to the selected zone."}
+            )
+
+        # 4) Follow-up consistency
+        #    If the user marks the listing as needing follow-up, a
+        #    follow-up date must be provided — otherwise the
+        #    `followup_remaining_days` property returns None and the
+        #    dashboard "due today" filters can't ever match.
+        need_followup       = _get("need_followup")
+        owner_followup_date = _get("owner_followup_date")
+
+        if need_followup and not owner_followup_date:
+            raise serializers.ValidationError(
+                {"owner_followup_date": "Follow-up date is required when need_followup is enabled."}
+            )
+
         return attrs
 
 
+
+# CrmAgentListing Serializer
+class CrmAgentListingSerializer(serializers.ModelSerializer):
+    # ✅ Display helpers
+    created_by_name = serializers.SerializerMethodField()
+    listing_source_name = serializers.SerializerMethodField()
+    offer_display = serializers.SerializerMethodField()
+
+    # ✅ Accept both Profile.id and User.id for these FKs.
+    # The to_internal_value override below resolves User.id → Profile.id.
+    created_by = serializers.PrimaryKeyRelatedField(
+        queryset=Profile.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    listing_source = serializers.PrimaryKeyRelatedField(
+        queryset=Profile.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = CrmAgentListing
+        fields = [
+            "id",
+
+            # Property basics
+            "title",
+            "bedrooms",
+            "bathrooms",
+            "property_offer",
+            "offer_display",
+
+            # Location
+            "zone",
+            "location_text",
+            "location_url",
+
+            # Owner
+            "owner_phone",
+
+            # Other details
+            "sales_no",
+            "rent_no",
+            "date_from",
+            "date_to",
+
+            # Assignment / Audit
+            "created_by",
+            "created_by_name",
+            "listing_source",
+            "listing_source_name",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "created_by_name",
+            "listing_source_name",
+            "offer_display",
+            "created_at",
+            "updated_at",
+        ]
+
+    # ---------------------------------------------------------
+    # ✅ THE FIX — resolve User.id → Profile.id before validation
+    # ---------------------------------------------------------
+    def to_internal_value(self, data):
+        """
+        The frontend sends `user.id` for `created_by` and `listing_source`,
+        but the model expects `Profile.id`.
+
+        Rule:
+          1. If the ID already points to a Profile → keep it.
+          2. If it points to a User → resolve to user.profile.id.
+          3. If neither → leave as-is (DRF will report the error clearly).
+        """
+        # QueryDict from multipart won't copy as dict; normalize to mutable dict.
+        if hasattr(data, "dict"):
+            data = data.dict()
+        else:
+            data = dict(data)
+
+        for field in ("created_by", "listing_source"):
+            raw = data.get(field)
+
+            if raw in (None, "", "null", "None"):
+                data[field] = None
+                continue
+
+            try:
+                raw_int = int(raw)
+            except (TypeError, ValueError):
+                # Not an int → let DRF report it
+                continue
+
+            # (1) Is it already a Profile id?
+            if Profile.objects.filter(pk=raw_int).exists():
+                continue  # leave as-is
+
+            # (2) Is it a User id?
+            user = User.objects.filter(pk=raw_int).select_related("profile").first()
+            if user:
+                profile = getattr(user, "profile", None)
+                if profile:
+                    data[field] = profile.id
+                else:
+                    data[field] = None  # User has no Profile → clear it
+
+        return super().to_internal_value(data)
+
+    # ---------------------------------------------------------
+    # Display helpers (unchanged)
+    # ---------------------------------------------------------
+    def get_created_by_name(self, obj):
+        try:
+            profile = obj.created_by
+            if not profile:
+                return "Unknown"
+            user = getattr(profile, "user", None)
+            if not user:
+                return "Unknown"
+            first_name = getattr(user, "first_name", "") or ""
+            last_name = getattr(user, "last_name", "") or ""
+            username = getattr(user, "username", "") or ""
+            full_name = f"{first_name} {last_name}".strip()
+            return full_name if full_name else username
+        except Exception as e:
+            print(f"Error fetching created_by_name: {e}")
+            return "Unknown"
+
+    def get_listing_source_name(self, obj):
+        try:
+            profile = obj.listing_source
+            if not profile:
+                return "Unknown"
+            user = getattr(profile, "user", None)
+            if not user:
+                return "Unknown"
+            first_name = getattr(user, "first_name", "") or ""
+            last_name = getattr(user, "last_name", "") or ""
+            username = getattr(user, "username", "") or ""
+            full_name = f"{first_name} {last_name}".strip()
+            return full_name if full_name else username
+        except Exception as e:
+            print(f"Error fetching listing_source_name: {e}")
+            return "Unknown"
+
+    def get_offer_display(self, obj):
+        try:
+            return obj.get_property_offer_display() if obj.property_offer else None
+        except Exception as e:
+            print(f"Error fetching offer_display: {e}")
+            return None
+
+    # ---------------------------------------------------------
+    # Validation (unchanged)
+    # ---------------------------------------------------------
+    def validate(self, attrs):
+        title = attrs.get("title", getattr(self.instance, "title", "")) or ""
+        bedrooms = attrs.get("bedrooms", getattr(self.instance, "bedrooms", None))
+        property_offer = attrs.get(
+            "property_offer", getattr(self.instance, "property_offer", None)
+        )
+        location_url = attrs.get(
+            "location_url", getattr(self.instance, "location_url", None)
+        )
+        date_from = attrs.get("date_from", getattr(self.instance, "date_from", None))
+        date_to = attrs.get("date_to", getattr(self.instance, "date_to", None))
+
+        if len(title) > 250:
+            raise serializers.ValidationError(
+                {"title": "Title must be 250 characters or fewer."}
+            )
+
+        if bedrooms is not None and bedrooms < 0:
+            raise serializers.ValidationError(
+                {"bedrooms": "Bedrooms cannot be negative."}
+            )
+
+        if property_offer:
+            allowed = {choice[0] for choice in CrmAgentListing.OFFER}
+            if property_offer not in allowed:
+                raise serializers.ValidationError(
+                    {"property_offer": f"Offer must be one of: {', '.join(allowed)}."}
+                )
+
+        if location_url and not str(location_url).startswith(("http://", "https://")):
+            raise serializers.ValidationError(
+                {"location_url": "Location URL must start with http:// or https://."}
+            )
+
+        if date_from and date_to and date_to < date_from:
+            raise serializers.ValidationError(
+                {"date_to": "End date must be after start date."}
+            )
+
+        return attrs
+
+    # ---------------------------------------------------------
+    # Per-field validation (unchanged)
+    # ---------------------------------------------------------
+    def validate_title(self, value):
+        return (value or "").strip()
+
+    def validate_bedrooms(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("Bedrooms cannot be negative.")
+        return value
+
+    def validate_property_offer(self, value):
+        if value in (None, ""):
+            return None
+        allowed = {choice[0] for choice in CrmAgentListing.OFFER}
+        if value not in allowed:
+            raise serializers.ValidationError(
+                f"Offer must be one of: {', '.join(allowed)}."
+            )
+        return value
+
+    def validate_zone(self, value):
+        return (value or "").strip()
+
+    def validate_owner_phone(self, value):
+        return " ".join((value or "").split()).strip()
+
+        
 
 #Based on the model you provided, your PermitNoSerializer is referencing fields that do not exist in the updated PermitNo model. Specifically, the model no longer has:
 class PermitNoSerializer(serializers.ModelSerializer):
@@ -1435,9 +1830,6 @@ class CashBoxCreateUpdateSerializer(serializers.ModelSerializer):
 #=============================================================
 # Accounts and AccountCategories Serializer
 #=============================================================
-# serializers.py
-from rest_framework import serializers
-from .models import AccountCategory, Account
 
 class AccountCategorySerializer(serializers.ModelSerializer):
     class Meta:
@@ -1471,364 +1863,321 @@ class AccountSerializer(serializers.ModelSerializer):
 
 
 
-
 class TransactionCreateUpdateSerializer(serializers.ModelSerializer):
-    """Serializer for create and update operations"""
-    type_display = serializers.CharField(source='get_type_display', read_only=True)
-    payment_method_display = serializers.CharField(source='get_payment_method_display', read_only=True)
+    """Serializer for create and update operations."""
 
-    
-       # ✅ NEW
+    type_display = serializers.CharField(
+        source='get_transaction_type_display', read_only=True,
+    )
+    payment_method_display = serializers.CharField(
+        source='get_payment_method_display', read_only=True,
+    )
     confirmation_user_name = serializers.CharField(
-        source='confirmation_user.username',
-        read_only=True,
-        default=None,
+        source='confirmation_user.username', read_only=True, default=None,
     )
 
-
-    
     class Meta:
         model = Transaction
-        fields = '__all__'   # ✅ subtotal + vat automatically included
+        fields = '__all__'
         read_only_fields = [
             'id', 'created_at', 'updated_at', 'transaction_user',
+            'amount',
             'amount_to_arabic', 'amount_to_english',
-            
-            'confirmation_user',   # ✅ NEW — set server-side only
+            'confirmation_user',
+            'transaction_month',          # ✅ NEW — derived from transaction_date
         ]
 
+    # ------------------------------------------------------------------
+    # VALIDATION
+    # ------------------------------------------------------------------
     def validate(self, data):
-        """Custom validation based on model requirements"""
-        transaction_type = data.get('type')
-        payment_method = data.get('payment_method')
+        instance = getattr(self, 'instance', None)
 
-        # Validate based on type and payment method
+        def _current(field, default=None):
+            if field in data:
+                return data.get(field)
+            if instance is not None:
+                return getattr(instance, field, default)
+            return default
+
+        transaction_type = _current('transaction_type')
+        payment_method = _current('payment_method')
+
         if transaction_type == Transaction.DEPOSIT:
-            if not data.get('account_from'):
+            if not _current('account_from'):
                 raise serializers.ValidationError({
-                    'account_from': 'Account is required for Deposit'
+                    'account_from': 'Account is required for Deposit',
                 })
-
-            if payment_method == Transaction.CASH and not data.get('cashbox'):
+            if payment_method == Transaction.CASH and not _current('cashbox'):
                 raise serializers.ValidationError({
-                    'cashbox': 'CashBox is required for Deposit via Cash'
+                    'cashbox': 'CashBox is required for Deposit via Cash',
                 })
-
-            if payment_method == Transaction.BANKS and not data.get('bank'):
+            if payment_method == Transaction.BANK_TRANSFER and not _current('bank'):
                 raise serializers.ValidationError({
-                    'bank': 'Bank is required for Deposit via Banks'
+                    'bank': 'Bank is required for Deposit via Bank Transfer',
                 })
 
         elif transaction_type == Transaction.WITHDRAW:
-            if not data.get('account_to'):
+            if not _current('account_to'):
                 raise serializers.ValidationError({
-                    'account_to': 'Account is required for Withdraw'
+                    'account_to': 'Account is required for Withdraw',
+                })
+            if payment_method == Transaction.CASH and not _current('cashbox'):
+                raise serializers.ValidationError({
+                    'cashbox': 'CashBox is required for Withdraw via Cash',
+                })
+            if payment_method == Transaction.BANK_TRANSFER and not _current('bank'):
+                raise serializers.ValidationError({
+                    'bank': 'Bank is required for Withdraw via Bank Transfer',
                 })
 
-            if payment_method == Transaction.CASH and not data.get('cashbox'):
+        if 'amount' in data:
+            amount = data.get('amount') or 0
+            if amount <= 0:
                 raise serializers.ValidationError({
-                    'cashbox': 'CashBox is required for Withdraw via Cash'
+                    'amount': 'Amount must be greater than 0',
                 })
-
-            if payment_method == Transaction.BANKS and not data.get('bank'):
-                raise serializers.ValidationError({
-                    'bank': 'Bank is required for Withdraw via Banks'
-                })
-
-        # Validate amount
-        amount = data.get('amount', 0)
-        if amount <= 0:
+        elif instance is None and 'subtotal' not in data and 'vat' not in data:
             raise serializers.ValidationError({
-                'amount': 'Amount must be greater than 0'
+                'amount': 'Either amount or subtotal/vat must be provided',
             })
 
-        # Validate check fields when has_check is True
-        if data.get('has_check'):
-            if not data.get('check_no'):
-                raise serializers.ValidationError({
-                    'check_no': 'Check number is required when has_check is True'
-                })
+        if _current('has_check'):
+            for field, label in [
+                ('check_no',   'Check number'),
+                ('check_bank', 'Check bank'),
+                ('check_date', 'Check date'),
+            ]:
+                if not _current(field):
+                    raise serializers.ValidationError({
+                        field: f'{label} is required when has_check is True',
+                    })
 
-            if not data.get('check_bank'):
-                raise serializers.ValidationError({
-                    'check_bank': 'Check bank is required when has_check is True'
-                })
-
-            if not data.get('check_date'):
-                raise serializers.ValidationError({
-                    'check_date': 'Check date is required when has_check is True'
-                })
-
-        # Validate document fields when has_document is True
-        if data.get('has_document'):
-            if not data.get('document_no'):
-                raise serializers.ValidationError({
-                    'document_no': 'Document number is required when has_document is True'
-                })
+        if _current('has_document') and not _current('document_no'):
+            raise serializers.ValidationError({
+                'document_no': 'Document number is required when has_document is True',
+            })
 
         return data
 
+    # ------------------------------------------------------------------
+    # AMOUNT HELPERS
+    # ------------------------------------------------------------------
     def _convert_amount_to_words(self, amount):
-        """Convert amount to Arabic and English words"""
         try:
             from num2words import num2words
             english_words = num2words(amount, lang='en')
             arabic_words = f"{amount:.2f} (بالعربية)"
-
             max_length = 255
             return {
                 'arabic': arabic_words[:max_length],
-                'english': english_words[:max_length]
+                'english': english_words[:max_length],
             }
-
-        except:
+        except Exception:
             return {
                 'arabic': f"{amount:.2f} (بالعربية)",
-                'english': f"{amount:.2f} (in English)"
+                'english': f"{amount:.2f} (in English)",
             }
 
     def _set_amount_fields(self, validated_data):
-        """Helper method to set amount_deposit and amount_withdraw"""
-        transaction_type = validated_data.get('type')
-        amount = validated_data.get('amount', 0)
+        instance = getattr(self, 'instance', None)
+
+        def _effective(field, default=0):
+            if field in validated_data:
+                return validated_data[field]
+            if instance is not None:
+                return getattr(instance, field, default)
+            return default
+
+        subtotal = _effective('subtotal', 0) or 0
+        vat = _effective('vat', 0) or 0
+
+        computed_amount = subtotal + vat
+        amount = validated_data.get('amount') or computed_amount
+        if not amount:
+            amount = _effective('amount', 0) or 0
+
+        transaction_type = (
+            validated_data.get('transaction_type')
+            or (instance.transaction_type if instance else None)
+        )
 
         if transaction_type == Transaction.DEPOSIT:
             validated_data['amount_deposit'] = amount
             validated_data['amount_withdraw'] = 0.00
-        else:  # WITHDRAW
+        elif transaction_type == Transaction.WITHDRAW:
             validated_data['amount_withdraw'] = amount
             validated_data['amount_deposit'] = 0.00
 
-        # Auto-generate amount_to_arabic and amount_to_english
-        amount_words = self._convert_amount_to_words(amount)
-        validated_data['amount_to_arabic'] = amount_words['arabic']
-        validated_data['amount_to_english'] = amount_words['english']
+        words = self._convert_amount_to_words(amount)
+        validated_data['amount_to_arabic'] = words['arabic']
+        validated_data['amount_to_english'] = words['english']
 
+        validated_data['amount'] = amount
+        validated_data['subtotal'] = subtotal
+        validated_data['vat'] = vat
         return validated_data
 
+    # ------------------------------------------------------------------
+    # ✅ NEW — transaction_month derivation
+    # ------------------------------------------------------------------
+    def _set_transaction_month(self, validated_data):
+        """
+        Derive `transaction_month` (format: 'YYYY-MM') from transaction_date.
+        Respects PATCH semantics: if transaction_date isn't being updated,
+        keep the existing instance's month untouched.
+        """
+        instance = getattr(self, 'instance', None)
+
+        # If caller is updating and did not touch transaction_date, leave it alone
+        if instance is not None and 'transaction_date' not in validated_data:
+            validated_data['transaction_month'] = instance.transaction_month
+            return validated_data
+
+        date = validated_data.get('transaction_date')
+        validated_data['transaction_month'] = (
+            date.strftime('%Y-%m') if date else None
+        )
+        return validated_data
+
+    # ------------------------------------------------------------------
+    # NAME RESOLVERS
+    # ------------------------------------------------------------------
     def _get_object_name(self, obj):
-        """Get name from any object"""
         if obj is None:
             return None
-
         if isinstance(obj, str):
             return obj
-
         if hasattr(obj, 'name'):
             return obj.name
-
         if hasattr(obj, 'title'):
             return obj.title
-
         return str(obj)
 
     def _get_account_name(self, account_id):
-        """Get account name from account ID"""
         if not account_id:
             return None
-
         try:
             if isinstance(account_id, str) and not account_id.isdigit():
                 return account_id
-
             account = Account.objects.get(id=int(account_id))
             return account.name
-
         except Account.DoesNotExist:
             return str(account_id)
-
         except (ValueError, TypeError):
             return str(account_id)
-
         except Exception as e:
             print(f"Error getting account name: {e}")
             return str(account_id)
 
     def _get_bank_name(self, bank_id):
-        """Get bank name from bank ID or object"""
         if not bank_id:
             return None
-
         try:
             if hasattr(bank_id, 'name'):
                 return bank_id.name
-
             if isinstance(bank_id, str) and not bank_id.isdigit():
                 return bank_id
-
             bank = Bank.objects.get(id=int(bank_id))
             return bank.name
-
         except Bank.DoesNotExist:
             return str(bank_id)
-
         except (ValueError, TypeError):
             return str(bank_id)
-
         except Exception as e:
             print(f"Error getting bank name: {e}")
             return str(bank_id)
 
     def _get_cashbox_name(self, cashbox_id):
-        """Get cashbox name from cashbox ID"""
         if not cashbox_id:
             return None
-
         try:
             if hasattr(cashbox_id, 'name'):
                 return cashbox_id.name
-
             if isinstance(cashbox_id, str) and not cashbox_id.isdigit():
                 return cashbox_id
-
             cashbox = CashBox.objects.get(id=int(cashbox_id))
             return cashbox.name
-
         except CashBox.DoesNotExist:
             return str(cashbox_id)
-
         except (ValueError, TypeError):
             return str(cashbox_id)
-
         except Exception as e:
             print(f"Error getting cashbox name: {e}")
             return str(cashbox_id)
 
+    # ------------------------------------------------------------------
+    # ACCOUNT MAPPING
+    # ------------------------------------------------------------------
     def _set_account_fields(self, validated_data):
-        """
-        Set account_from and account_to based on type and payment method
+        transaction_type = validated_data.get('transaction_type') or (
+            self.instance.transaction_type if self.instance else None
+        )
+        payment_method = validated_data.get('payment_method') or (
+            self.instance.payment_method if self.instance else None
+        )
 
-        Mapping:
-        - Deposit + Banks: account_from = Account NAME, account_to = Bank NAME
-        - Deposit + Cash: account_from = Account NAME, account_to = CashBox NAME
-        - Withdraw + Banks: account_from = Bank NAME, account_to = Account NAME
-        - Withdraw + Cash: account_from = CashBox NAME, account_to = Account NAME
-        """
-        print("=" * 80)
-        print("=== _SET_ACCOUNT_FIELDS CALLED ===")
-        print(f"Data before: {validated_data}")
-        print("-" * 80)
-
-        transaction_type = validated_data.get('type')
-        payment_method = validated_data.get('payment_method')
-
-        print(f"Transaction type: {transaction_type}")
-        print(f"Payment method: {payment_method}")
+        def _pick_foreign(foreign_field):
+            if foreign_field in validated_data:
+                return validated_data.get(foreign_field)
+            if self.instance is not None:
+                return getattr(self.instance, foreign_field, None)
+            return None
 
         if transaction_type == Transaction.DEPOSIT:
-            account_from_value = validated_data.get('account_from')
-            print(f"account_from_value: {account_from_value} (type: {type(account_from_value)})")
-
+            account_from_value = validated_data.get(
+                'account_from',
+                self.instance.account_from if self.instance else None,
+            )
             if account_from_value:
-                account_name = self._get_account_name(account_from_value)
-                validated_data['account_from'] = account_name
-                print(f"Converted account_from to: {account_name}")
+                validated_data['account_from'] = self._get_account_name(account_from_value)
 
-            if payment_method == Transaction.BANKS:
-                bank_value = validated_data.get('bank')
-                print(f"bank_value: {bank_value} (type: {type(bank_value)})")
-
-                if bank_value:
-                    bank_name = self._get_bank_name(bank_value)
-                    validated_data['account_to'] = bank_name
-                    print(f"Converted bank to name: {bank_name}")
-                else:
-                    validated_data['account_to'] = None
-                    print("bank_value is None or empty")
-
+            if payment_method in (
+                Transaction.BANK_TRANSFER,
+                Transaction.CARD,
+                Transaction.WALLET,
+                Transaction.CHEQUE,
+            ):
+                bank_value = _pick_foreign('bank')
+                validated_data['account_to'] = (
+                    self._get_bank_name(bank_value) if bank_value else None
+                )
             elif payment_method == Transaction.CASH:
-                cashbox_value = validated_data.get('cashbox')
-                print(f"cashbox_value: {cashbox_value} (type: {type(cashbox_value)})")
-
-                if cashbox_value:
-                    cashbox_name = self._get_cashbox_name(cashbox_value)
-                    validated_data['account_to'] = cashbox_name
-                    print(f"Converted cashbox to name: {cashbox_name}")
-                else:
-                    validated_data['account_to'] = None
-                    print("cashbox_value is None or empty")
+                cashbox_value = _pick_foreign('cashbox')
+                validated_data['account_to'] = (
+                    self._get_cashbox_name(cashbox_value) if cashbox_value else None
+                )
 
         elif transaction_type == Transaction.WITHDRAW:
-            if payment_method == Transaction.BANKS:
-                bank_value = validated_data.get('bank')
-
-                if bank_value:
-                    bank_name = self._get_bank_name(bank_value)
-                    validated_data['account_from'] = bank_name
-                    print(f"Converted bank to name: {bank_name}")
-                else:
-                    validated_data['account_from'] = None
-
+            if payment_method in (
+                Transaction.BANK_TRANSFER,
+                Transaction.CARD,
+                Transaction.WALLET,
+                Transaction.CHEQUE,
+            ):
+                bank_value = _pick_foreign('bank')
+                validated_data['account_from'] = (
+                    self._get_bank_name(bank_value) if bank_value else None
+                )
             elif payment_method == Transaction.CASH:
-                cashbox_value = validated_data.get('cashbox')
+                cashbox_value = _pick_foreign('cashbox')
+                validated_data['account_from'] = (
+                    self._get_cashbox_name(cashbox_value) if cashbox_value else None
+                )
 
-                if cashbox_value:
-                    cashbox_name = self._get_cashbox_name(cashbox_value)
-                    validated_data['account_from'] = cashbox_name
-                    print(f"Converted cashbox to name: {cashbox_name}")
-                else:
-                    validated_data['account_from'] = None
-
-            account_to_value = validated_data.get('account_to')
-
+            account_to_value = validated_data.get(
+                'account_to',
+                self.instance.account_to if self.instance else None,
+            )
             if account_to_value:
-                account_name = self._get_account_name(account_to_value)
-                validated_data['account_to'] = account_name
-                print(f"Converted account_to to: {account_name}")
-
-        print(f"Data after: {validated_data}")
-        print("=" * 80)
+                validated_data['account_to'] = self._get_account_name(account_to_value)
 
         return validated_data
 
-    def create(self, validated_data):
-        """Create with auto-set amount and account fields"""
-        print("=" * 80)
-        print("=== CREATE METHOD CALLED ===")
-        print(f"Validated data before processing: {validated_data}")
-        print("-" * 80)
-
-        # Set amount fields
-        validated_data = self._set_amount_fields(validated_data)
-        
-        # ✅ NEW — on create, always confirmed by the transaction_user
-        request = self.context.get('request')
-        creating_user = getattr(request, 'user', None) if request else None
-        validated_data['confirmation'] = True
-        validated_data['confirmation_user'] = creating_user
-
-        # Set account fields based on type and payment method (converts IDs to names)
-        validated_data = self._set_account_fields(validated_data)
-
-        # ✅ NEW — auto-assign / clear confirmation_user
-        # validated_data = self._apply_confirmation_fields(validated_data)
-
-        print(f"Final validated data: {validated_data}")
-        print("=" * 80)
-
-        # Keep bank and cashbox foreign keys for reference
-        return super().create(validated_data)
-
-    def update(self, instance, validated_data):
-        """Update with auto-set amount and account fields"""
-        # Set amount fields
-        validated_data = self._set_amount_fields(validated_data)
-
-        # Set account fields based on type and payment method
-        validated_data = self._set_account_fields(validated_data)
-
-        # ✅ NEW — auto-assign / clear confirmation_user
-        validated_data = self._apply_confirmation_fields(validated_data, instance=instance)
-
-        return super().update(instance, validated_data)
-     
-    # ✅ NEW new helper method _apply_confirmation_fields (place it anywhere inside the class
-        # ✅ NEW
+    # ------------------------------------------------------------------
+    # CONFIRMATION HELPERS
+    # ------------------------------------------------------------------
     def _apply_confirmation_fields(self, validated_data, instance=None):
-        """
-        Auto-assign confirmation_user from the request user when
-        confirmation is True, and clear it when confirmation is False.
-        """
         if 'confirmation' not in validated_data:
             return validated_data
 
@@ -1847,111 +2196,252 @@ class TransactionCreateUpdateSerializer(serializers.ModelSerializer):
 
         return validated_data
 
+    # ------------------------------------------------------------------
+    # CREATE / UPDATE
+    # ------------------------------------------------------------------
+    def create(self, validated_data):
+        validated_data = self._set_amount_fields(validated_data)
+        validated_data = self._set_transaction_month(validated_data)   # ✅ NEW
+
+        request = self.context.get('request')
+        creating_user = getattr(request, 'user', None) if request else None
+        validated_data['confirmation'] = True
+        validated_data['confirmation_user'] = creating_user
+
+        validated_data = self._set_account_fields(validated_data)
+
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        validated_data = self._set_amount_fields(validated_data)
+        validated_data = self._set_transaction_month(validated_data)   # ✅ NEW
+        validated_data = self._set_account_fields(validated_data)
+        validated_data = self._apply_confirmation_fields(
+            validated_data, instance=instance,
+        )
+        return super().update(instance, validated_data)
+
 
 class TransactionListSerializer(serializers.ModelSerializer):
-    """Serializer for listing transactions with all fields"""
-    type_display = serializers.CharField(source='get_type_display', read_only=True)
-    payment_method_display = serializers.CharField(source='get_payment_method_display', read_only=True)
+    """Serializer for listing transactions with all fields."""
 
-    # Add these fields to display related object names
-    bank_name = serializers.CharField(source='bank.name', read_only=True, default=None)
-    cashbox_name = serializers.CharField(source='cashbox.name', read_only=True, default=None)
-
-    # ✅ Display the transaction user's username instead of the raw user ID
-    transaction_user_name = serializers.CharField(
-        source='transaction_user.username',
-        read_only=True,
-        default=None
+    type_display = serializers.CharField(
+        source='get_transaction_type_display', read_only=True,
+    )
+    payment_method_display = serializers.CharField(
+        source='get_payment_method_display', read_only=True,
     )
 
-    # ✅ NEW
+    bank_name = serializers.CharField(
+        source='bank.name', read_only=True, default=None,
+    )
+    cashbox_name = serializers.CharField(
+        source='cashbox.name', read_only=True, default=None,
+    )
+
+    transaction_user_name = serializers.CharField(
+        source='transaction_user.username', read_only=True, default=None,
+    )
     confirmation_user_name = serializers.CharField(
-        source='confirmation_user.username',
-        read_only=True,
-        default=None,
+        source='confirmation_user.username', read_only=True, default=None,
     )
 
     class Meta:
         model = Transaction
         fields = [
-            'id', 'transaction_no', 'transaction_date', 'type', 'type_display',
+            'id',
+            'transaction_no',
+            'transaction_date',
+            'transaction_month',          # ✅ NEW
+            'transaction_type',
+            'type_display',
 
-            # ✅ NEW: subtotal and vat added right before amount
             'subtotal', 'vat', 'amount',
-
             'amount_deposit', 'amount_withdraw', 'currency',
+
             'payment_method', 'payment_method_display',
+
             'account_from', 'account_to',
             'bank', 'bank_name', 'cashbox', 'cashbox_name',
-            'statement', 'has_check', 'check_no', 'check_bank', 'check_date',
+
+            'statement',
+            'has_check', 'check_no', 'check_bank', 'check_date',
             'person_deliver', 'person_receipt', 'notes',
+
             'has_document', 'document', 'document_no',
-            'transaction_user',
-            'transaction_user_name',
-            # ✅ NEW
+
+            'transaction_user', 'transaction_user_name',
             'confirmation', 'confirmation_user', 'confirmation_user_name',
+
             'created_at', 'updated_at',
+
             'amount_to_arabic', 'amount_to_english',
-            'user_signature',
-            'manager_signature',
-            'second_person_signature'
+
+            'user_signature', 'manager_signature', 'second_person_signature',
         ]
-        read_only_fields = fields  # All fields are read-only for list view
+        read_only_fields = fields
+
+
+
 
 
 class TransactionDetailSerializer(serializers.ModelSerializer):
-    """Serializer for transaction detail view"""
-    type_display = serializers.CharField(source='get_type_display', read_only=True)
-    payment_method_display = serializers.CharField(source='get_payment_method_display', read_only=True)
+    """Serializer for transaction detail view."""
 
-    # Nested serializers for related objects
+    type_display = serializers.CharField(
+        source='get_transaction_type_display', read_only=True,
+    )
+    payment_method_display = serializers.CharField(
+        source='get_payment_method_display', read_only=True,
+    )
+
     bank_detail = serializers.SerializerMethodField()
     cashbox_detail = serializers.SerializerMethodField()
 
     class Meta:
         model = Transaction
-        fields = '__all__'   # ✅ subtotal + vat automatically included
+        fields = '__all__'   # `transaction_month` included automatically
         read_only_fields = [
             'id',
             'transaction_no',
             'created_at',
             'updated_at',
             'transaction_user',
-            'confirmation_user',   # ✅ NEW
+            'confirmation_user',
             'type_display',
             'payment_method_display',
             'bank_detail',
             'cashbox_detail',
+            'transaction_month',          # ✅ optional but explicit
         ]
 
-    # ✅ Inject username into the output without declaring a serializer field,
-    # so `fields = '__all__'` keeps working unchanged.
     def to_representation(self, instance):
         data = super().to_representation(instance)
         data['transaction_user_name'] = (
-            instance.transaction_user.username if instance.transaction_user else None
+            instance.transaction_user.username
+            if instance.transaction_user else None
         )
-        # ✅ NEW
         data['confirmation_user_name'] = (
-            instance.confirmation_user.username if instance.confirmation_user else None
+            instance.confirmation_user.username
+            if instance.confirmation_user else None
         )
         return data
 
     def get_bank_detail(self, obj):
         if obj.bank:
-            return {
-                'id': obj.bank.id,
-                'name': obj.bank.name,
-            }
+            return {'id': obj.bank.id, 'name': obj.bank.name}
         return None
 
     def get_cashbox_detail(self, obj):
         if obj.cashbox:
-            return {
-                'id': obj.cashbox.id,
-                'name': obj.cashbox.name,
-            }
+            return {'id': obj.cashbox.id, 'name': obj.cashbox.name}
         return None
+        
+                
+# class TransactionListSerializer(serializers.ModelSerializer):
+#     """Serializer for listing transactions with all fields"""
+#     type_display = serializers.CharField(source='get_type_display', read_only=True)
+#     payment_method_display = serializers.CharField(source='get_payment_method_display', read_only=True)
+
+#     # Add these fields to display related object names
+#     bank_name = serializers.CharField(source='bank.name', read_only=True, default=None)
+#     cashbox_name = serializers.CharField(source='cashbox.name', read_only=True, default=None)
+
+#     # ✅ Display the transaction user's username instead of the raw user ID
+#     transaction_user_name = serializers.CharField(
+#         source='transaction_user.username',
+#         read_only=True,
+#         default=None
+#     )
+
+#     # ✅ NEW
+#     confirmation_user_name = serializers.CharField(
+#         source='confirmation_user.username',
+#         read_only=True,
+#         default=None,
+#     )
+
+#     class Meta:
+#         model = Transaction
+#         fields = [
+#             'id', 'transaction_no', 'transaction_date', 'type', 'type_display',
+
+#             # ✅ NEW: subtotal and vat added right before amount
+#             'subtotal', 'vat', 'amount',
+
+#             'amount_deposit', 'amount_withdraw', 'currency',
+#             'payment_method', 'payment_method_display',
+#             'account_from', 'account_to',
+#             'bank', 'bank_name', 'cashbox', 'cashbox_name',
+#             'statement', 'has_check', 'check_no', 'check_bank', 'check_date',
+#             'person_deliver', 'person_receipt', 'notes',
+#             'has_document', 'document', 'document_no',
+#             'transaction_user',
+#             'transaction_user_name',
+#             # ✅ NEW
+#             'confirmation', 'confirmation_user', 'confirmation_user_name',
+#             'created_at', 'updated_at',
+#             'amount_to_arabic', 'amount_to_english',
+#             'user_signature',
+#             'manager_signature',
+#             'second_person_signature'
+#         ]
+#         read_only_fields = fields  # All fields are read-only for list view
+
+
+# class TransactionDetailSerializer(serializers.ModelSerializer):
+#     """Serializer for transaction detail view"""
+#     type_display = serializers.CharField(source='get_type_display', read_only=True)
+#     payment_method_display = serializers.CharField(source='get_payment_method_display', read_only=True)
+
+#     # Nested serializers for related objects
+#     bank_detail = serializers.SerializerMethodField()
+#     cashbox_detail = serializers.SerializerMethodField()
+
+#     class Meta:
+#         model = Transaction
+#         fields = '__all__'   # ✅ subtotal + vat automatically included
+#         read_only_fields = [
+#             'id',
+#             'transaction_no',
+#             'created_at',
+#             'updated_at',
+#             'transaction_user',
+#             'confirmation_user',   # ✅ NEW
+#             'type_display',
+#             'payment_method_display',
+#             'bank_detail',
+#             'cashbox_detail',
+#         ]
+
+#     # ✅ Inject username into the output without declaring a serializer field,
+#     # so `fields = '__all__'` keeps working unchanged.
+#     def to_representation(self, instance):
+#         data = super().to_representation(instance)
+#         data['transaction_user_name'] = (
+#             instance.transaction_user.username if instance.transaction_user else None
+#         )
+#         # ✅ NEW
+#         data['confirmation_user_name'] = (
+#             instance.confirmation_user.username if instance.confirmation_user else None
+#         )
+#         return data
+
+#     def get_bank_detail(self, obj):
+#         if obj.bank:
+#             return {
+#                 'id': obj.bank.id,
+#                 'name': obj.bank.name,
+#             }
+#         return None
+
+#     def get_cashbox_detail(self, obj):
+#         if obj.cashbox:
+#             return {
+#                 'id': obj.cashbox.id,
+#                 'name': obj.cashbox.name,
+#             }
+#         return None
         
 
 #===========================================
@@ -2460,89 +2950,48 @@ class UnitSerializer(serializers.ModelSerializer):
         return value
 
 
-class RentalSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Rental
-        fields = [
-            'id',
-            'name',
-            'nationality',
-            'phone_1',
-            'phone_2',
-            'id_number',
-            'email',
-            'insurance_balance',
-            'balance',
-        ]
-        read_only_fields = ['id']
-
-# ---------------------------------------------------------
-# Field-level validation
-# ---------------------------------------------------------
-
-    def validate_name(self, value):
-        if value is not None:
-            value = value.strip()
-        return value or None
-
-    def validate_nationality(self, value):
-        if value is not None:
-            value = value.strip()
-        return value or None
-
-    def validate_phone_1(self, value):
-        if value is not None:
-            value = value.strip()
-        return value or None
-
-    def validate_phone_2(self, value):
-        if value is not None:
-            value = value.strip()
-        return value or None
-
-    def validate_id_number(self, value):
-        if value is not None:
-            value = value.strip()
-        return value or None
-
-    def validate_email(self, value):
-        if value is not None:
-            value = value.strip().lower()
-        return value or None
-
-    def validate_insurance_balance(self, value):
-        if value is not None and value < 0:
-            raise serializers.ValidationError(
-                "Insurance balance cannot be negative."
-            )
-        return value
-
-    def validate_balance(self, value):
-        if value is not None and value < 0:
-            raise serializers.ValidationError(
-                "Balance cannot be negative."
-            )
-        return value
+# Rental 
+from rest_framework import serializers
+from .models import Rental
 
 
 class RentalListSerializer(serializers.ModelSerializer):
-    """
-    Lighter serializer for list endpoints (if you don't
-    need all fields on the list page).
-    """
+    owner_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Rental
         fields = [
-            'id',
-            'name',
-            'phone_1',
-            'phone_2',
-            'email',
-            'balance',
+            "id",
+            "owner",
+            "owner_name",
+            "name",
+            "nationality",
+            "phone_1",
+            "phone_2",
+            "id_number",
+            "email",
+            "insurance_balance",
+            "balance",
         ]
-        read_only_fields = ['id']
+        read_only_fields = ["id"]
 
+    def get_owner_name(self, obj):
+        return obj.owner.name if obj.owner else None
+
+
+class RentalSerializer(serializers.ModelSerializer):
+    owner_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Rental
+        fields = "__all__"
+        read_only_fields = ["id"]
+
+    def get_owner_name(self, obj):
+        return obj.owner.name if obj.owner else None
+        
+                
+        
 # ============================================================
 # RENT SERIALIZER
 # ============================================================
@@ -2836,135 +3285,6 @@ class RentSerializer(serializers.ModelSerializer):
         return value
         
 
-# ============================================================
-# MONTHLY PAYMENT SERIALIZER
-# ============================================================
-
-# class MonthlyPaymentSerializer(serializers.ModelSerializer):
-#     # Read-only convenience fields pulled from the related Unit via Rent
-#     unit_id = serializers.SerializerMethodField()
-#     unit_display = serializers.SerializerMethodField()
-#     unit_price = serializers.SerializerMethodField()
-#     unit_security_deposit = serializers.SerializerMethodField()
-
-#     # Computed property exposed on the API
-#     amount_remaining = serializers.DecimalField(
-#         max_digits=10,
-#         decimal_places=2,
-#         read_only=True,
-#     )
-
-#     tenant_name = serializers.SerializerMethodField()
-
-#     class Meta:
-#         model = MonthlyPayment
-#         fields = [
-#             "id",
-#             "rent",
-#             "month",
-#             "amount_due",
-#             "amount_paid",
-#             "amount_remaining",
-#             "security_deposit",
-#             "due_date",
-#             "paid_date",
-#             "status",
-#             "notes",
-#             # convenience / read-only
-#             "tenant_name",
-#             "unit_id",
-#             "unit_display",
-#             "unit_price",
-#             "unit_security_deposit",
-#             "created_at",
-#             "updated_at",
-#         ]
-#         read_only_fields = [
-#             "id",
-#             "amount_remaining",
-#             "tenant_name",
-#             "unit_id",
-#             "unit_display",
-#             "unit_price",
-#             "unit_security_deposit",
-#             "created_at",
-#             "updated_at",
-#         ]
-
-#     # ---------- helpers ----------
-
-#     def _get_unit(self, obj):
-#         if not obj.rent or not obj.rent.unit_name:
-#             return None
-#         return obj.rent.unit_name
-
-#     def get_unit_id(self, obj):
-#         unit = self._get_unit(obj)
-#         return unit.pk if unit else None
-
-#     def get_unit_display(self, obj):
-#         unit = self._get_unit(obj)
-#         if not unit:
-#             return None
-#         return getattr(unit, "name", None) or f"Unit #{unit.pk}"
-
-#     def get_unit_price(self, obj):
-#         unit = self._get_unit(obj)
-#         return getattr(unit, "price", None) if unit else None
-
-#     def get_unit_security_deposit(self, obj):
-#         unit = self._get_unit(obj)
-#         return getattr(unit, "security_deposit", None) if unit else None
-
-#     def get_tenant_name(self, obj):
-#         if not obj.rent or not obj.rent.rental_name:
-#             return None
-#         rental = obj.rent.rental_name
-#         return (
-#             getattr(rental, "name", None)
-#             or getattr(rental, "tenant_name", None)
-#             or str(rental)
-#         )
-
-#     # ---------- auto-fill from Unit ----------
-
-#     def create(self, validated_data):
-#         rent = validated_data.get("rent")
-#         unit = rent.unit_name if rent else None
-
-#         # If client didn't send a security_deposit, auto-fill from Unit
-#         if not validated_data.get("security_deposit") and unit:
-#             validated_data["security_deposit"] = (
-#                 getattr(unit, "security_deposit", None) or Decimal("0.00")
-#             )
-
-#         # If client didn't send amount_due, auto-fill from Unit price
-#         if not validated_data.get("amount_due") and unit:
-#             validated_data["amount_due"] = (
-#                 getattr(unit, "price", None) or Decimal("0.00")
-#             )
-
-#         return super().create(validated_data)
-
-#     # ---------- validation ----------
-
-#     def validate_amount_due(self, value):
-#         if value is not None and value < 0:
-#             raise serializers.ValidationError("Amount due cannot be negative.")
-#         return value
-
-#     def validate_amount_paid(self, value):
-#         if value is not None and value < 0:
-#             raise serializers.ValidationError("Amount paid cannot be negative.")
-#         return value
-
-#     def validate_security_deposit(self, value):
-#         if value is not None and value < 0:
-#             raise serializers.ValidationError(
-#                 "Security deposit cannot be negative."
-#             )
-#         return value
-
 
 class MonthlyPaymentSerializer(serializers.ModelSerializer):
     # Read-only convenience fields pulled from the related Unit via Rent
@@ -3149,6 +3469,7 @@ class SliderSerializer(serializers.ModelSerializer):
 
 
 
+
 class MaintenanceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Maintenance
@@ -3157,15 +3478,16 @@ class MaintenanceSerializer(serializers.ModelSerializer):
             "date",
             "location",
             "notes",
+            "start_time",
+            "late",
         ]
+        read_only_fields = ["id"]   # only id is read-only; late IS writable
 
-    # Optional: Clean empty strings to None for nullable fields
     def validate_location(self, value):
         return (value or "").strip() or None
 
     def validate_notes(self, value):
         return (value or "").strip() or None
-
 
 #================================================
 # Developer
@@ -3253,10 +3575,7 @@ class SendEmailSerializer(serializers.Serializer):
 #===============================
 # Offersale
 #===============================
-from rest_framework import serializers
-from django.db import transaction
 
-from .models import Offersale, OfferInstallment, OfferFee, PaymentPlan
 
 
 # ===========================================================================
@@ -3693,6 +4012,24 @@ class PropertyWantedAreaSerializer(serializers.ModelSerializer):
                 "You must select at least one option: 'sale' or 'rent'."
             )
         return data
+
+
+
+class VisitSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Visit
+        fields = "__all__"
+
+
+from rest_framework import serializers
+from .models import Interviews
+
+
+class InterviewsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Interviews
+        fields = "__all__"
+        read_only_fields = ["id", "created_at", "updated_at"]
 
 # def validate(self, attrs):
 #     # Optional: require at least one image

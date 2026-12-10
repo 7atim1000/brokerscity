@@ -1,3 +1,4 @@
+// NAV_ROUTES
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import logo from "../../../assets/images/white-logo.png";
@@ -21,31 +22,25 @@ import {
     FaUser,
     FaClock,
     FaLanguage,
+    FaChevronRight,
+    FaUsers,
 } from "react-icons/fa";
+import { FiExternalLink } from "react-icons/fi";
 
 import { BsCalendar2Date } from "react-icons/bs";
 import { FaClockRotateLeft } from "react-icons/fa6";
 
+// ✅ SAME permission context used by Sidebar.jsx
+import { usePermissions } from "../../../pages/context/PermissionsContext";
+
 
 /* ============================================================
-   STATUS CONFIG (Updated to match new Backend Model)
+   STATUS CONFIG
 ============================================================ */
 const STATUS_CONFIG = {
-    online: {
-        label: "متصل",
-        color: "bg-emerald-400",
-        animate: true,
-    },
-    pause: {
-        label: "متوقف مؤقتاً",
-        color: "bg-amber-400",
-        animate: false,
-    },
-    offline: {
-        label: "غير متصل",
-        color: "bg-gray-400",
-        animate: false,
-    },
+    online: { label: "متصل", color: "bg-emerald-400", animate: true },
+    pause: { label: "متوقف مؤقتاً", color: "bg-amber-400", animate: false },
+    offline: { label: "غير متصل", color: "bg-gray-400", animate: false },
 };
 
 const getStatusConfig = (status) =>
@@ -53,14 +48,39 @@ const getStatusConfig = (status) =>
 
 
 /* ============================================================
-   LIVE DIGITAL CLOCK — Abu Dhabi time, English date format
+   NAV ROUTES  ←  source of truth for the NEW burger menu
+   ------------------------------------------------------------
+   • permission can be a STRING or an ARRAY of strings.
+     - STRING → user must have that exact permission
+     - ARRAY  → user must have AT LEAST ONE of them
+   • icon must be a COMPONENT reference (not JSX).
+============================================================ */
+const NAV_ROUTES = [
+    {
+        name: "شؤون الموظفين",
+        path: "/ar/attendance",
+        icon: FaUsers,
+        permission: "ListWorkLog",
+    },
+    // add more, e.g.:
+    // {
+    //     name: "العقارات",
+    //     path: "/ar/properties",
+    //     icon: FaBuilding,
+    //     permission: ["ListProperty", "ViewProperty"],
+    // },
+];
+
+
+/* ============================================================
+   LIVE DIGITAL CLOCK — Abu Dhabi time
 ============================================================ */
 const pad = (n) => String(n).padStart(2, "0");
 
 const DigitalClock = () => {
     const [now, setNow] = useState(new Date());
     const [synced, setSynced] = useState(false);
-    const offsetRef = useRef(0); 
+    const offsetRef = useRef(0);
 
     useEffect(() => {
         let cancelled = false;
@@ -71,18 +91,11 @@ const DigitalClock = () => {
                     "https://timeapi.io/api/Time/current/zone?timeZone=Asia/Dubai"
                 );
                 if (!res.ok) throw new Error("Time API failed");
-
                 const data = await res.json();
-
                 const serverDate = new Date(
-                    data.year,
-                    data.month - 1,
-                    data.day,
-                    data.hour,
-                    data.minute,
-                    data.seconds
+                    data.year, data.month - 1, data.day,
+                    data.hour, data.minute, data.seconds
                 );
-
                 if (!cancelled) {
                     offsetRef.current = serverDate.getTime() - Date.now();
                     setNow(serverDate);
@@ -95,11 +108,7 @@ const DigitalClock = () => {
 
         fetchTime();
         const syncInterval = setInterval(fetchTime, 10 * 60 * 1000);
-
-        return () => {
-            cancelled = true;
-            clearInterval(syncInterval);
-        };
+        return () => { cancelled = true; clearInterval(syncInterval); };
     }, []);
 
     useEffect(() => {
@@ -112,23 +121,12 @@ const DigitalClock = () => {
     const hh = pad(now.getHours());
     const mm = pad(now.getMinutes());
     const ss = pad(now.getSeconds());
-
     const dateStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
 
     return (
         <div
             dir="ltr"
-            className="
-                flex items-center gap-1.5 sm:gap-2
-                px-2.5 sm:px-3
-                py-
-                rounded-sm
-                bg-white/25
-                backdrop-blur-sm
-                
-                shadow-sm
-                select-none
-            "
+            className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 rounded-sm bg-white/25 backdrop-blur-sm shadow-sm select-none"
             title={`Abu Dhabi Time (UTC+4)${synced ? "" : " — local fallback"}`}
         >
             <BsCalendar2Date className="text-white/90 text-[10px] sm:text-xs shrink-0" />
@@ -153,31 +151,43 @@ const Navbar = () => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
     const [menuOpen, setMenuOpen] = useState(false);
+    const [navMenuOpen, setNavMenuOpen] = useState(false);
     const [actionLoading, setActionLoading] = useState(false);
 
     const menuRef = useRef(null);
+    const navMenuRef = useRef(null);
     const isLoggedIn = !!getAccessToken();
 
-    /* =========================================================
-       GET LOGGED-IN USER
-    ========================================================= */
-    useEffect(() => {
-        if (!isLoggedIn) {
-            setLoading(false);
-            return;
+    /* ------------------------------------------------
+       ✅ PERMISSIONS — same source as Sidebar.jsx
+       permissions is an object: { PermissionKey: true|false }
+    ------------------------------------------------ */
+    const { permissions, loading: permissionsLoading } = usePermissions();
+
+    /* ------------------------------------------------
+       ✅ hasPermission — identical logic to Sidebar
+       supports STRING or ARRAY of permission keys
+    ------------------------------------------------ */
+    const hasPermission = (permissionKey) => {
+        if (!permissionKey) return true;
+        if (Array.isArray(permissionKey)) {
+            return permissionKey.some((key) => permissions?.[key] === true);
         }
+        return permissions?.[permissionKey] === true;
+    };
+
+    /* ------------------------------------------------
+       GET LOGGED-IN USER
+    ------------------------------------------------ */
+    useEffect(() => {
+        if (!isLoggedIn) { setLoading(false); return; }
 
         const fetchUser = async () => {
             try {
                 const BASE = import.meta.env.VITE_DJANGO_BASE_URL;
                 const response = await authFetch(`${BASE}/api/me/`);
-
-                if (!response.ok) {
-                    throw new Error("Failed to get user information");
-                }
-
-                const data = await response.json();
-                setUser(data);
+                if (!response.ok) throw new Error("Failed to get user information");
+                setUser(await response.json());
             } catch (error) {
                 console.error("Error fetching user:", error);
                 clearTokens();
@@ -190,76 +200,65 @@ const Navbar = () => {
         fetchUser();
     }, [isLoggedIn, navigate]);
 
-    /* =========================================================
-       HEARTBEAT — only when status is NOT pause / offline
-    ========================================================= */
+    /* ------------------------------------------------
+       HEARTBEAT
+    ------------------------------------------------ */
     useEffect(() => {
         if (!isLoggedIn || !user) return;
-        if (user.status === "pause") return;
-        if (user.status === "offline") return;
+        if (user.status === "pause" || user.status === "offline") return;
 
         const sendHeartbeat = async () => {
             try {
                 const BASE = import.meta.env.VITE_DJANGO_BASE_URL;
-                const res = await authFetch(`${BASE}/api/profile/heartbeat/`, {
-                    method: "POST",
-                });
+                const res = await authFetch(`${BASE}/api/profile/heartbeat/`, { method: "POST" });
                 if (res.ok) {
                     const data = await res.json();
                     if (data.status) {
-                        setUser((prev) =>
-                            prev ? { ...prev, status: data.status } : prev
-                        );
+                        setUser((prev) => prev ? { ...prev, status: data.status } : prev);
                     }
                 }
-            } catch (err) {
-                /* silent */
-            }
+            } catch { /* silent */ }
         };
 
         const initial = setTimeout(sendHeartbeat, 3000);
         const interval = setInterval(sendHeartbeat, 30000);
-
-        return () => {
-            clearTimeout(initial);
-            clearInterval(interval);
-        };
+        return () => { clearTimeout(initial); clearInterval(interval); };
     }, [isLoggedIn, user?.status, user?.id]);
 
-    /* =========================================================
+    /* ------------------------------------------------
        MARK OFFLINE ON TAB CLOSE
-    ========================================================= */
+    ------------------------------------------------ */
     useEffect(() => {
         if (!isLoggedIn) return;
-
         const handleBeforeUnload = () => {
             try {
                 const BASE = import.meta.env.VITE_DJANGO_BASE_URL;
                 const blob = new Blob([""], { type: "application/json" });
                 navigator.sendBeacon(`${BASE}/api/profile/offline/`, blob);
-            } catch (err) {
-                /* silent */
-            }
+            } catch { /* silent */ }
         };
-
         window.addEventListener("beforeunload", handleBeforeUnload);
-        return () =>
-            window.removeEventListener("beforeunload", handleBeforeUnload);
+        return () => window.removeEventListener("beforeunload", handleBeforeUnload);
     }, [isLoggedIn]);
 
-    /* =========================================================
-       CLOSE MENU — outside click + Escape
-    ========================================================= */
+    /* ------------------------------------------------
+       CLOSE MENUS — outside click + Escape
+    ------------------------------------------------ */
     useEffect(() => {
         const handleClickOutside = (e) => {
             if (menuRef.current && !menuRef.current.contains(e.target)) {
                 setMenuOpen(false);
             }
+            if (navMenuRef.current && !navMenuRef.current.contains(e.target)) {
+                setNavMenuOpen(false);
+            }
         };
         const handleEscape = (e) => {
-            if (e.key === "Escape") setMenuOpen(false);
+            if (e.key === "Escape") {
+                setMenuOpen(false);
+                setNavMenuOpen(false);
+            }
         };
-
         document.addEventListener("mousedown", handleClickOutside);
         document.addEventListener("keydown", handleEscape);
         return () => {
@@ -268,21 +267,17 @@ const Navbar = () => {
         };
     }, []);
 
-    /* =========================================================
+    /* ------------------------------------------------
        STATUS ACTIONS
-    ========================================================= */
+    ------------------------------------------------ */
     const callStatusEndpoint = async (endpoint, nextStatus) => {
         setActionLoading(true);
         try {
             const BASE = import.meta.env.VITE_DJANGO_BASE_URL;
-            const res = await authFetch(`${BASE}${endpoint}`, {
-                method: "POST",
-            });
+            const res = await authFetch(`${BASE}${endpoint}`, { method: "POST" });
             if (res.ok) {
                 const data = await res.json();
-                setUser((prev) =>
-                    prev ? { ...prev, status: data.status || nextStatus } : prev
-                );
+                setUser((prev) => prev ? { ...prev, status: data.status || nextStatus } : prev);
             }
         } catch (err) {
             console.error("Status action failed:", err);
@@ -301,9 +296,9 @@ const Navbar = () => {
         setMenuOpen(false);
     };
 
-    /* =========================================================
+    /* ------------------------------------------------
        LOGOUT
-    ========================================================= */
+    ------------------------------------------------ */
     const handleLogout = async () => {
         setActionLoading(true);
         try {
@@ -321,36 +316,45 @@ const Navbar = () => {
 
     const statusConfig = user ? getStatusConfig(user.status) : null;
 
-    /* =========================================================
+    /* ============================================================
+       ✅ PERMISSION-FILTERED ROUTES
+       ------------------------------------------------------------
+       Uses the SAME hasPermission() logic as Sidebar.jsx,
+       driven by usePermissions().permissions.
+       While permissions are still loading, we temporarily
+       include all routes so the menu isn't empty on first paint;
+       once loading finishes, only allowed routes remain.
+    ============================================================ */
+    const allowedRoutes = NAV_ROUTES.filter(
+        (r) => permissionsLoading || hasPermission(r.permission)
+    );
+
+    /* ============================================================
        RENDER
-    ========================================================= */
+    ============================================================ */
     return (
         <nav
             dir="rtl"
             className="
-                min-w-full
-                fixed top-0 left-0 right-0
-                h-12 sm:h-9
-                bg-gradient-to-l from-[#f8f7f5] via-[#a47d52] to-[#a47d52]
+                fixed top-0 left-0 right-0 w-full
+                h-14 sm:h-12
+                bg-gradient-to-l from-[#f8f7f5]/10 via-[#a47d52]/80 to-[#a47d52]/10
                 border-b border-[#a47d52]/30
                 shadow-[0_4px_20px_rgba(164,125,82,0.25)]
-                z-50 px-3 sm:px-5
+                z-50 px-3 sm:px-0
                 transition-all duration-300
-                bg-gradient-to-l from-[#f8f7f5]/10 via-[#a47d52]/80 to-[#a47d52]/10
             "
         >
             <div className="relative h-full flex items-center justify-between gap-3 sm:gap-4 bg-white/20">
-                {/* RIGHT SIDE — Bilingual title */}
-                <div className="flex flex-col items-center justify-center leading-tight min-w-0 shrink mx-2 sm:mx-4 ">
+
+                {/* RIGHT — Title */}
+                <div className="hidden sm:flex flex-col items-center justify-center leading-tight min-w-0 shrink mx-2">
                     <span className="text-[#f8f7f5] font-[1000] text-[10px] sm:text-base md:text-base tracking-wide scale-110 whitespace-nowrap drop-shadow-[#f8f7f5] [-webkit-text-stroke:0.5px_#f8f7f5]">
                         منصة بروكر سيتي العقارية الرقمية
-                    </span> 
-                    {/* <span className="text-white font-black text-[13px] sm:text-xs tracking-wider whitespace-nowrap scale-110 [-webkit-text-stroke:0.3px_#835802]" style={{ textShadow: "0 1px 2px white" }}>   
-                        Broker City Real Estate
-                    </span> */}
+                    </span>
                 </div>
 
-                {/* CENTER — Logo (absolutely centered) */}
+                {/* CENTER — Logo */}
                 <Link
                     to="/ar-dashboard"
                     className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center shrink-0 rounded-full p-1 transition-transform duration-300 hover:scale-110"
@@ -366,14 +370,13 @@ const Navbar = () => {
                     />
                 </Link>
 
-                {/* LEFT SIDE — Clock + EN Button + User Information / Auth buttons */}
+                {/* LEFT — Clock + EN + User info + Burgers */}
                 <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-                    {/* ✅ LIVE DIGITAL CLOCK — always visible */}
+
                     <div className="hidden md:block">
                         <DigitalClock />
                     </div>
 
-                    {/* ✅ ADDED: English Language Switch Button */}
                     <Link
                         to="/en/dashboard"
                         className="hidden sm:flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-sm bg-green-500/10 hover:bg-green-500/20 text-green-200 font-bold text-xs transition-all duration-200 shadow-sm"
@@ -401,10 +404,9 @@ const Navbar = () => {
                         </>
                     ) : (
                         <>
-                            {/* ================== USER PILL ================== */}
+                            {/* USER PILL */}
                             {!loading && user && (
-                                <div className="flex items-center gap-2 px-2 sm:px-3 py-0.5 rounded-sm bg-white/20 backdrop-blur-sm  shadow-sm hover:bg-white/30 transition-all duration-200">
-                                    {/* User Image + status dot */}
+                                <div className="hidden sm:flex items-center gap-2 px-2 sm:px-3 py-0.5 rounded-sm bg-white/20 backdrop-blur-sm shadow-sm hover:bg-white/30 transition-all duration-200">
                                     <div className="relative shrink-0">
                                         {user.image ? (
                                             <img
@@ -418,7 +420,6 @@ const Navbar = () => {
                                             </div>
                                         )}
 
-                                        {/* Status dot */}
                                         {statusConfig && (
                                             <span
                                                 className={`
@@ -433,16 +434,13 @@ const Navbar = () => {
                                         )}
                                     </div>
 
-                                    {/* Username + status label */}
                                     <div className="hidden sm:flex flex-row items-center gap-1.5 leading-tight max-w-[140px]">
                                         <span className="font-bold text-white text-[9px] truncate">
                                             {user.username}
                                         </span>
                                         {statusConfig && (
                                             <>
-                                                <span className="text-white/50 text-[9px]">
-                                                    ·
-                                                </span>
+                                                <span className="text-white/50 text-[9px]">·</span>
                                                 <span className="text-[9px] text-white/80 truncate">
                                                     {statusConfig.label}
                                                 </span>
@@ -452,10 +450,157 @@ const Navbar = () => {
                                 </div>
                             )}
 
-                            {/* ================== BURGER MENU ================== */}
+                            {/* ============================================================
+                                ⭐ NAV BURGER — route navigation (permission-gated)
+                                ------------------------------------------------------------
+                                • Click toggles navMenuOpen; also closes the other menu.
+                                • MOBILE → slide-in sidebar. DESKTOP → dropdown.
+                                • Renders `allowedRoutes` (filtered by usePermissions).
+                                • Each row is a <button> that:
+                                    1. closes the menu
+                                    2. navigate(route.path)
+                                • Icon is a component: `const Icon = route.icon` then <Icon />.
+                                • While permissionsLoading → show a loader row
+                                  instead of "لا توجد صفحات متاحة".
+                            ============================================================ */}
+                            <div className="relative" ref={navMenuRef}>
+                                <button
+                                    onClick={() => { setNavMenuOpen((p) => !p); setMenuOpen(false); }}
+                                    className="flex items-center justify-center w-9 h-9 rounded-full bg-white text-[#a47d52] shadow-md hover:shadow-lg hover:scale-110 active:scale-95 transition-all duration-200 cursor-pointer"
+                                    title="التنقل"
+                                    aria-label="قائمة التنقل"
+                                    aria-expanded={navMenuOpen}
+                                >
+                                    {navMenuOpen ? <FaTimes size={16} /> : <FaBars size={16} />}
+                                </button>
+
+                                {navMenuOpen && (
+                                    <>
+                                        {/* Mobile backdrop */}
+                                        <div
+                                            className="sm:hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-[55]"
+                                            onClick={() => setNavMenuOpen(false)}
+                                            aria-hidden="true"
+                                        />
+
+                                        {/* MOBILE SIDEBAR */}
+                                        <div
+                                            dir="rtl"
+                                            className="sm:hidden fixed top-0 right-0 h-full w-[82vw] max-w-xs bg-white z-[60] shadow-2xl flex flex-col overflow-hidden"
+                                            style={{ animation: "slideInRight 0.28s cubic-bezier(0.4, 0, 0.2, 1)" }}
+                                        >
+                                            <div className="p-4 bg-gradient-to-l from-[#a47d52] to-[#8a6a44] text-white flex-shrink-0">
+                                                <div className="flex justify-between items-center">
+                                                    <span className="font-extrabold text-base">التنقل</span>
+                                                    <button
+                                                        onClick={() => setNavMenuOpen(false)}
+                                                        className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors"
+                                                        aria-label="إغلاق"
+                                                    >
+                                                        <FaTimes size={14} />
+                                                    </button>
+                                                </div>
+                                                <p className="text-[11px] text-white/70 mt-1">
+                                                    انتقل إلى صفحة أخرى
+                                                </p>
+                                            </div>
+
+                                            <div className="flex-1 overflow-y-auto py-2">
+                                                {/* MOBILE ROUTE BUTTONS */}
+                                                {permissionsLoading ? (
+                                                    <div className="px-5 py-6 text-center text-xs text-gray-400 font-bold">
+                                                        جاري تحميل الصلاحيات...
+                                                    </div>
+                                                ) : allowedRoutes.length === 0 ? (
+                                                    <p className="px-5 py-6 text-center text-xs text-gray-400 font-bold">
+                                                        لا توجد صفحات متاحة
+                                                    </p>
+                                                ) : (
+                                                    allowedRoutes.map((route) => {
+                                                        const Icon = route.icon;
+                                                        return (
+                                                            <button
+                                                                key={route.path}
+                                                                onClick={() => {
+                                                                    setNavMenuOpen(false);
+                                                                    navigate(route.path);
+                                                                }}
+                                                                className="w-full flex items-center gap-3 px-5 py-3 text-sm font-bold text-gray-700 hover:bg-[#a47d52]/10 hover:text-[#a47d52] transition-all duration-200 text-right"
+                                                            >
+                                                                <span className="text-lg shrink-0 text-[#a47d52]">
+                                                                    {Icon ? <Icon /> : <FaChevronRight size={12} />}
+                                                                </span>
+                                                                <span className="flex-1">{route.name}</span>
+                                                                <FaChevronRight size={10} className="text-gray-300" />
+                                                            </button>
+                                                        );
+                                                    })
+                                                )}
+                                            </div>
+
+                                            <div className="border-t border-gray-100 p-3 flex-shrink-0">
+                                                <p className="text-[10px] text-gray-400 text-center">
+                                                    منصة بروكر سيتي
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        {/* DESKTOP DROPDOWN */}
+                                        <div
+                                            dir="rtl"
+                                            className="hidden sm:block absolute left-0 top-12 w-72 max-w-[90vw] rounded-2xl bg-white shadow-[0_20px_60px_rgba(0,0,0,0.18)] border border-[#a47d52]/20 overflow-hidden z-50"
+                                            style={{ animation: "slideDown 0.2s ease-out" }}
+                                        >
+                                            <div className="px-4 py-3 bg-gradient-to-l from-[#a47d52]/10 to-transparent border-b border-gray-100">
+                                                <div className="flex items-center gap-2">
+                                                    <FiExternalLink className="text-[#a47d52]" size={16} />
+                                                    <span className="font-extrabold text-gray-800 text-sm">
+                                                        التنقل السريع
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <div className="py-1 max-h-[60vh] overflow-y-auto">
+                                                {/* DESKTOP ROUTE BUTTONS */}
+                                                {permissionsLoading ? (
+                                                    <div className="px-4 py-6 text-center text-xs text-gray-400 font-bold">
+                                                        جاري تحميل الصلاحيات...
+                                                    </div>
+                                                ) : allowedRoutes.length === 0 ? (
+                                                    <p className="px-4 py-6 text-center text-xs text-gray-400 font-bold">
+                                                        لا توجد صفحات متاحة
+                                                    </p>
+                                                ) : (
+                                                    allowedRoutes.map((route) => {
+                                                        const Icon = route.icon;
+                                                        return (
+                                                            <button
+                                                                key={route.path}
+                                                                onClick={() => {
+                                                                    setNavMenuOpen(false);
+                                                                    navigate(route.path);
+                                                                }}
+                                                                className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-gray-700 hover:bg-[#a47d52]/10 hover:text-[#a47d52] transition-all duration-200 text-right"
+                                                            >
+                                                                <span className="text-base shrink-0 text-[#a47d52]">
+                                                                    {Icon ? <Icon /> : null}
+                                                                </span>
+                                                                <span className="flex-1">{route.name}</span>
+                                                                <FaChevronRight size={10} className="text-gray-300" />
+                                                            </button>
+                                                        );
+                                                    })
+                                                )}
+                                            </div>
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+
+                            {/* ORIGINAL BURGER — User menu */}
                             <div className="relative" ref={menuRef}>
                                 <button
-                                    onClick={() => setMenuOpen((p) => !p)}
+                                    onClick={() => { setMenuOpen((p) => !p); setNavMenuOpen(false); }}
                                     className="flex items-center justify-center w-9 h-9 rounded-full bg-white text-[#a47d52] shadow-md hover:shadow-lg hover:scale-110 active:scale-95 transition-all duration-200 cursor-pointer"
                                     title="القائمة"
                                     aria-label="القائمة"
@@ -464,111 +609,224 @@ const Navbar = () => {
                                     {menuOpen ? <FaTimes size={16} /> : <FaBars size={16} />}
                                 </button>
 
-                                {/* DROPDOWN */}
                                 {menuOpen && (
-                                    <div
-                                        dir="rtl"
-                                        className="absolute left-0 top-12 w-72 max-w-[90vw] rounded-2xl bg-white shadow-[0_20px_60px_rgba(0,0,0,0.18)] border border-[#a47d52]/20 overflow-hidden z-50"
-                                        style={{ animation: "slideDown 0.2s ease-out" }}
-                                    >
-                                        {/* Header */}
-                                        <div className="px-4 py-3 bg-gradient-to-l from-[#a47d52]/10 to-transparent border-b border-gray-100">
-                                            <div className="flex items-center gap-2.5">
-                                                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#a47d52] to-[#8a6a44] flex items-center justify-center shrink-0">
-                                                    <FaUserCircle className="text-white" size={18} />
+                                    <>
+                                        {/* Mobile backdrop */}
+                                        <div
+                                            className="sm:hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-[55]"
+                                            onClick={() => setMenuOpen(false)}
+                                            aria-hidden="true"
+                                        />
+
+                                        {/* Mobile sidebar */}
+                                        <div
+                                            dir="rtl"
+                                            className="sm:hidden fixed top-0 right-0 h-full w-[82vw] max-w-xs bg-white z-[60] shadow-2xl flex flex-col overflow-hidden"
+                                            style={{ animation: "slideInRight 0.28s cubic-bezier(0.4, 0, 0.2, 1)" }}
+                                        >
+                                            <div className="p-4 bg-gradient-to-l from-[#a47d52] to-[#8a6a44] text-white flex-shrink-0">
+                                                <div className="flex justify-between items-center mb-3">
+                                                    <span className="font-extrabold text-base">القائمة</span>
+                                                    <button
+                                                        onClick={() => setMenuOpen(false)}
+                                                        className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors"
+                                                        aria-label="إغلاق"
+                                                    >
+                                                        <FaTimes size={14} />
+                                                    </button>
                                                 </div>
-                                                <div className="flex flex-col min-w-0">
-                                                    <span className="font-extrabold text-gray-800 text-[10px] truncate">
-                                                        {user?.username}
-                                                    </span>
-                                                    <span className="text-[9px] text-gray-500 truncate">
-                                                        {user?.email}
-                                                    </span>
-                                                </div>
+
+                                                {user && (
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="relative shrink-0">
+                                                            {user.image ? (
+                                                                <img
+                                                                    src={`${import.meta.env.VITE_DJANGO_BASE_URL}${user.image}`}
+                                                                    alt={user.username}
+                                                                    className="w-12 h-12 rounded-full object-cover border-2 border-white/60 shadow-sm"
+                                                                />
+                                                            ) : (
+                                                                <div className="w-12 h-12 rounded-full bg-white/20 border-2 border-white/60 flex items-center justify-center">
+                                                                    <FaUserCircle size={26} />
+                                                                </div>
+                                                            )}
+                                                            {statusConfig && (
+                                                                <span
+                                                                    className={`absolute -bottom-0.5 -left-0.5 w-3.5 h-3.5 rounded-full ${statusConfig.color} border-2 border-white ${statusConfig.animate ? "animate-pulse" : ""}`}
+                                                                />
+                                                            )}
+                                                        </div>
+
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="font-bold text-sm truncate">
+                                                                {user.username}
+                                                            </div>
+                                                            <div className="text-[11px] text-white/80 truncate">
+                                                                {user.email}
+                                                            </div>
+                                                            {statusConfig && (
+                                                                <div className="mt-1 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/20 w-fit">
+                                                                    <span className={`w-2 h-2 rounded-full ${statusConfig.color} ${statusConfig.animate ? "animate-pulse" : ""}`} />
+                                                                    <span className="text-[9px] font-bold">{statusConfig.label}</span>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                )}
                                             </div>
 
-                                            {statusConfig && (
-                                                <div className="mt-2 flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-gray-200 w-fit">
-                                                    <span
-                                                        className={`w-2 h-2 rounded-full ${statusConfig.color} ${statusConfig.animate ? "animate-pulse" : ""}`}
+                                            <div className="flex-1 overflow-y-auto py-2">
+                                                <MenuItem
+                                                    icon={<MdDashboardCustomize />}
+                                                    label="الرئيسية"
+                                                    onClick={() => { setMenuOpen(false); navigate("/ar-dashboard"); }}
+                                                />
+                                                <MenuItem
+                                                    icon={<FaUser />}
+                                                    label="الملف الشخصي"
+                                                    onClick={() => { setMenuOpen(false); navigate("/ar-profile"); }}
+                                                />
+                                                <MenuItem
+                                                    icon={<FaClockRotateLeft />}
+                                                    label="الحضور والانصراف"
+                                                    onClick={() => { setMenuOpen(false); navigate("/ar/attendance"); }}
+                                                    color="text-[#a47d52]"
+                                                />
+
+                                                <div className="my-2 border-t border-gray-100" />
+
+                                                {user?.status === "pause" ? (
+                                                    <MenuItem
+                                                        icon={<FaPlayCircle />}
+                                                        label="استئناف النشاط"
+                                                        onClick={handleResume}
+                                                        color="text-emerald-600"
+                                                        disabled={actionLoading}
                                                     />
-                                                    <span className="text-[8px] font-bold text-gray-700">
-                                                        {statusConfig.label}
-                                                    </span>
-                                                </div>
-                                            )}
-                                        </div>
+                                                ) : (
+                                                    <MenuItem
+                                                        icon={<FaPauseCircle />}
+                                                        label="إيقاف مؤقت"
+                                                        onClick={handlePause}
+                                                        color="text-amber-600"
+                                                        disabled={actionLoading}
+                                                    />
+                                                )}
 
-                                        {/* Options */}
-                                        <div className="py-2">
-                                            <MenuItem
-                                                icon={<MdDashboardCustomize />}
-                                                label="الرئيسية"
-                                                onClick={() => {
-                                                    setMenuOpen(false);
-                                                    navigate("/ar-dashboard");
-                                                }}
-                                            />
-                                            <MenuItem
-                                                icon={<FaUser />}
-                                                label="الملف الشخصي"
-                                                onClick={() => {
-                                                    setMenuOpen(false);
-                                                    navigate("/ar-profile");
-                                                }}
-                                            />
-
-                                            <MenuItem
-                                                icon={<FaClockRotateLeft />}
-                                                label="الحضور والانصراف"
-                                                onClick={() => {
-                                                    setMenuOpen(false);
-                                                    navigate("/ar/attendance");
-                                                }}
-                                                color="text-[#a47d52]"
-                                            />
-
-                                            <div className="my-2 border-t border-gray-100" />
-
-                                            {/* PAUSE / RESUME ONLY (Offline removed) */}
-                                            {user?.status === "pause" ? (
                                                 <MenuItem
-                                                    icon={<FaPlayCircle />}
-                                                    label="استئناف النشاط"
-                                                    onClick={handleResume}
+                                                    icon={<FaCog />}
+                                                    label="الإعدادات"
+                                                    onClick={() => { setMenuOpen(false); navigate("/ar-settings"); }}
+                                                />
+
+                                                <MenuItem
+                                                    icon={<FaLanguage />}
+                                                    label="English"
+                                                    onClick={() => { setMenuOpen(false); navigate("/en/dashboard"); }}
                                                     color="text-emerald-600"
-                                                    disabled={actionLoading}
                                                 />
-                                            ) : (
+                                            </div>
+
+                                            <div className="border-t border-gray-100 p-2 flex-shrink-0">
                                                 <MenuItem
-                                                    icon={<FaPauseCircle />}
-                                                    label="إيقاف مؤقت"
-                                                    onClick={handlePause}
-                                                    color="text-amber-600"
+                                                    icon={<IoMdLogOut />}
+                                                    label="تسجيل الخروج"
+                                                    onClick={handleLogout}
+                                                    color="text-red-600"
                                                     disabled={actionLoading}
                                                 />
-                                            )}
-
-                                            <MenuItem
-                                                icon={<FaCog />}
-                                                label="الإعدادات"
-                                                onClick={() => {
-                                                    setMenuOpen(false);
-                                                    navigate("/ar-settings");
-                                                }}
-                                            />
-
-                                            <div className="my-2 border-t border-gray-100" />
-
-                                            <MenuItem
-                                                icon={<IoMdLogOut />}
-                                                label="تسجيل الخروج"
-                                                onClick={handleLogout}
-                                                color="text-red-600"
-                                                disabled={actionLoading}
-                                            />
+                                            </div>
                                         </div>
-                                    </div>
+
+                                        {/* Desktop dropdown */}
+                                        <div
+                                            dir="rtl"
+                                            className="hidden sm:block absolute left-0 top-12 w-72 max-w-[90vw] rounded-2xl bg-white shadow-[0_20px_60px_rgba(0,0,0,0.18)] border border-[#a47d52]/20 overflow-hidden z-50"
+                                            style={{ animation: "slideDown 0.2s ease-out" }}
+                                        >
+                                            <div className="px-4 py-3 bg-gradient-to-l from-[#a47d52]/10 to-transparent border-b border-gray-100">
+                                                <div className="flex items-center gap-2.5">
+                                                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#a47d52] to-[#8a6a44] flex items-center justify-center shrink-0">
+                                                        <FaUserCircle className="text-white" size={18} />
+                                                    </div>
+                                                    <div className="flex flex-col min-w-0">
+                                                        <span className="font-extrabold text-gray-800 text-[10px] truncate">
+                                                            {user?.username}
+                                                        </span>
+                                                        <span className="text-[9px] text-gray-500 truncate">
+                                                            {user?.email}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                {statusConfig && (
+                                                    <div className="mt-2 flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-gray-200 w-fit">
+                                                        <span
+                                                            className={`w-2 h-2 rounded-full ${statusConfig.color} ${statusConfig.animate ? "animate-pulse" : ""}`}
+                                                        />
+                                                        <span className="text-[8px] font-bold text-gray-700">
+                                                            {statusConfig.label}
+                                                        </span>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <div className="py-2">
+                                                <MenuItem
+                                                    icon={<MdDashboardCustomize />}
+                                                    label="الرئيسية"
+                                                    onClick={() => { setMenuOpen(false); navigate("/ar-dashboard"); }}
+                                                />
+                                                <MenuItem
+                                                    icon={<FaUser />}
+                                                    label="الملف الشخصي"
+                                                    onClick={() => { setMenuOpen(false); navigate("/ar-profile"); }}
+                                                />
+                                                <MenuItem
+                                                    icon={<FaClockRotateLeft />}
+                                                    label="الحضور والانصراف"
+                                                    onClick={() => { setMenuOpen(false); navigate("/ar/attendance"); }}
+                                                    color="text-[#a47d52]"
+                                                />
+
+                                                <div className="my-2 border-t border-gray-100" />
+
+                                                {user?.status === "pause" ? (
+                                                    <MenuItem
+                                                        icon={<FaPlayCircle />}
+                                                        label="استئناف النشاط"
+                                                        onClick={handleResume}
+                                                        color="text-emerald-600"
+                                                        disabled={actionLoading}
+                                                    />
+                                                ) : (
+                                                    <MenuItem
+                                                        icon={<FaPauseCircle />}
+                                                        label="إيقاف مؤقت"
+                                                        onClick={handlePause}
+                                                        color="text-amber-600"
+                                                        disabled={actionLoading}
+                                                    />
+                                                )}
+
+                                                <MenuItem
+                                                    icon={<FaCog />}
+                                                    label="الإعدادات"
+                                                    onClick={() => { setMenuOpen(false); navigate("/ar-settings"); }}
+                                                />
+
+                                                <div className="my-2 border-t border-gray-100" />
+
+                                                <MenuItem
+                                                    icon={<IoMdLogOut />}
+                                                    label="تسجيل الخروج"
+                                                    onClick={handleLogout}
+                                                    color="text-red-600"
+                                                    disabled={actionLoading}
+                                                />
+                                            </div>
+                                        </div>
+                                    </>
                                 )}
                             </div>
                         </>
@@ -576,11 +834,27 @@ const Navbar = () => {
                 </div>
             </div>
 
-            {/* Animation */}
+            {/* Shimmer accent bar */}
+            <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#a47d52] via-white to-[#8a6a44] overflow-hidden pointer-events-none">
+                <div className="absolute inset-0 bg-gradient-to-r from-[#d4a574] via-white to-[#b88d63] animate-shimmer" />
+            </div>
+
+            {/* Keyframes */}
             <style>{`
                 @keyframes slideDown {
                     from { opacity: 0; transform: translateY(-8px); }
                     to   { opacity: 1; transform: translateY(0); }
+                }
+                @keyframes slideInRight {
+                    from { transform: translateX(100%); }
+                    to   { transform: translateX(0); }
+                }
+                @keyframes shimmer {
+                    0%   { transform: translateX(-100%); }
+                    100% { transform: translateX(100%); }
+                }
+                .animate-shimmer {
+                    animation: shimmer 3s ease-in-out infinite;
                 }
             `}</style>
         </nav>
@@ -588,7 +862,7 @@ const Navbar = () => {
 };
 
 /* ============================================================
-   MENU ITEM
+   MENU ITEM (user menu)
 ============================================================ */
 const MenuItem = ({
     icon,
@@ -618,3 +892,5 @@ const MenuItem = ({
 
 
 export default Navbar;
+
+

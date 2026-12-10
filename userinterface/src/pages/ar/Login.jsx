@@ -50,6 +50,9 @@ function Login() {
     const isLoggingInRef = useRef(false);
     const userInteractedRef = useRef(false);
 
+    // ✅ NEW: blocks auto-submit after a failed attempt until the user edits a field again
+    const autoSubmitBlockedRef = useRef(false);
+
     useEffect(() => {
         isLoggingInRef.current = isLoggingIn;
     }, [isLoggingIn]);
@@ -71,7 +74,9 @@ function Login() {
             loginTimeoutRef.current = null;
         }
 
+        // ✅ Skip scheduling if the last attempt failed (until the user edits)
         if (
+            !autoSubmitBlockedRef.current &&
             userInteractedRef.current &&
             form.email &&
             form.password &&
@@ -79,7 +84,7 @@ function Login() {
             !isLoggingIn
         ) {
             loginTimeoutRef.current = setTimeout(() => {
-                if (!isLoggingInRef.current) handleSubmit();
+                if (!isLoggingInRef.current && !autoSubmitBlockedRef.current) handleSubmit();
             }, 600);
         }
 
@@ -93,6 +98,8 @@ function Login() {
 
     const handleChange = (e) => {
         userInteractedRef.current = true;
+        // ✅ Any user edit re-enables auto-submit
+        autoSubmitBlockedRef.current = false;
         setForm({ ...form, [e.target.name]: e.target.value });
         if (msg) setMsg("");
     };
@@ -103,6 +110,7 @@ function Login() {
             loginTimeoutRef.current = null;
         }
         userInteractedRef.current = true;
+        autoSubmitBlockedRef.current = false; // ✅ allow auto-submit for this role
         setLoginMode(email);
         setForm({ email: email, password: "" });
         setMsg("");
@@ -116,6 +124,7 @@ function Login() {
             loginTimeoutRef.current = null;
         }
         userInteractedRef.current = false;
+        autoSubmitBlockedRef.current = false; // ✅ reset for normal mode
         setLoginMode(null);
         setForm({ email: "", password: "" });
         setMsg("");
@@ -158,6 +167,8 @@ function Login() {
             }
 
             if (response.ok) {
+                // ✅ success → clear the block
+                autoSubmitBlockedRef.current = false;
                 saveTokens(data);
                 const savedAccessToken = localStorage.getItem("access_token");
                 const savedRefreshToken = localStorage.getItem("refresh_token");
@@ -185,6 +196,8 @@ function Login() {
                 setMsg("✅ تم تسجيل الدخول بنجاح! جاري التحويل...");
                 setTimeout(() => navigate("/ar-dashboard"), 600);
             } else {
+                // ❌ failure → BLOCK auto-submit until the user edits a field
+                autoSubmitBlockedRef.current = true;
                 const errMsg =
                     data?.detail ||
                     data?.non_field_errors?.[0] ||
@@ -198,6 +211,8 @@ function Login() {
             }
         } catch (error) {
             console.error("Login error:", error);
+            // ❌ network error → also block retry loop
+            autoSubmitBlockedRef.current = true;
             setMsg("⚠️ حدث خطأ أثناء تسجيل الدخول. يرجى المحاولة مرة أخرى.");
             isLoggingInRef.current = false;
             setIsLoggingIn(false);
@@ -441,6 +456,7 @@ function Login() {
                 `}
             >
                 <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 -translate-x-[100%] group-hover:translate-x-[100%] transition-transform duration-1000 pointer-events-none"></div>
+                
                 <div className="absolute -inset-1 bg-white/15 blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
 
                 <div className="flex items-center gap-2 justify-between relative z-10 pointer-events-none">
@@ -468,6 +484,8 @@ function Login() {
             </button>
         );
     };
+
+
 
     const LogoSection = () => (
         <div className="flex flex-col items-center justify-center mb-5 md:mb-6 relative flex-shrink-0">
@@ -556,6 +574,7 @@ function Login() {
         <div
             dir="rtl"
             className="w-full min-h-screen h-screen max-h-screen flex items-center justify-center p-2 md:p-4 lg:p-8 bg-slate-900 relative overflow-hidden"
+    
         >
             <div
                 className="absolute inset-0 z-1 bg-cover bg-center bg-no-repeat"
@@ -1135,3 +1154,4 @@ function Login() {
 }
 
 export default Login;
+

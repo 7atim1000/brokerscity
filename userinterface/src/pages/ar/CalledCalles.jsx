@@ -88,10 +88,10 @@ const PdfRenderTarget = forwardRef(
                         {COMPANY_NAME_EN} — {COMPANY_NAME_AR}
                     </h1>
                     <h2 style={{ color: "#1f2937", fontSize: "17px", fontWeight: 700, marginTop: "4px", lineHeight: 1.3, fontFamily: PRINT_FONT }}>
-                        Cold Calls Report
+                        Owner Calls Report
                     </h2>
                     <h2 style={{ color: "#1f2937", fontSize: "17px", fontWeight: 700, marginTop: "4px", lineHeight: 1.3, fontFamily: PRINT_FONT }}>
-                        From 14/11/2026 TO 21/11/2026
+                        From 23/11/2026 TO 28/11/2026
                     </h2>
                     <p style={{ color: "#6b7280", fontSize: "12px", marginTop: "6px", fontFamily: PRINT_FONT }}>
                         Generated: {generatedAt}
@@ -104,9 +104,9 @@ const PdfRenderTarget = forwardRef(
                         <thead>
                             <tr>
                                 <th style={{...thPdf, width: "10%"}}>#</th>
-                                <th style={{...thPdf, width: "30%"}}>الوكيل (Agent)</th>
-                                <th style={{...thPdf, width: "40%"}}>المشروع (Project)</th>
-                                <th style={{...thPdf, width: "20%"}}>عدد الاتصالات</th>
+                                <th style={{...thPdf, width: "30%"}}>الموظف (Agent)</th>
+                                <th style={{...thPdf, width: "40%"}}>الوصف (Project)</th>
+                                <th style={{...thPdf, width: "20%"}}>عدد المكالمات</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -145,13 +145,13 @@ PdfRenderTarget.displayName = "PdfRenderTarget";
    PDF CELL STYLES
 ============================================================= */
 const thPdf = {
-    border: "1px solid #000",
+    border: "1px solid #fff",
     padding: "12px 8px",
     fontSize: 14,
     fontWeight: 800,
-    color: "#000",
+    color: "#fff",
     textAlign: "center",
-    background: "#e6d5c0",
+    background: "#8e5107",
     fontFamily: PRINT_FONT,
     whiteSpace: "pre-line",
 };
@@ -172,12 +172,12 @@ const tdFooterPdf = {
     padding: "16px 10px",
     fontSize: 15,
     fontWeight: 800,
-    color: "#000",
+    color: "#fff",
     textAlign: "center",
     fontFamily: PRINT_FONT,
     wordBreak: "break-word",
     lineHeight: 1.5,
-    background: "#e6d5c0",
+    // background: "#e6d5c0",
     background: "#8e5107"
 };
 

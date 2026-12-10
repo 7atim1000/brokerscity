@@ -230,38 +230,99 @@ path('archive-properties/bulk-assign/', views.archive_property_bulk_assign, name
 # path('archive-properties/<int:pk>/delete/', views.archive_property_delete, name='archive-property-delete'),
 
   #### Listing Parent and Child Listing Image
+  
+  # Areas
+  # ---- Lookup / hierarchy endpoints ----
+  # Each URL is a single endpoint that supports all four operations based on the HTTP method + an optional id passed in the body/query.
+   # ---- AdZone ----
+    path('adzone/',       views.adzone_list_create, name='AdZone'),
+    path('adzone/<int:pk>/', views.adzone_detail,   name='AdZone-detail'),
+
+    # ---- Area ----
+    path('area/',         views.area_list_create,   name='Area'),
+    path('area/<int:pk>/', views.area_detail,       name='Area-detail'),
+
+    # ---- Zone ----
+    path('zone/',         views.zone_list_create,   name='Zone'),
+    path('zone/<int:pk>/', views.zone_detail,       name='Zone-detail'),
+
+    # ---- Sector ----
+    path('sector/',       views.sector_list_create, name='Sector'),
+    path('sector/<int:pk>/', views.sector_detail,   name='Sector-detail'),
+
+    # ---- Ownership ----
+    path('ownership/',       views.ownership_list_create, name='Ownership'),
+    path('ownership/<int:pk>/', views.ownership_detail,   name='Ownership-detail'),
   # ==========================================
   # CRM LISTING ENDPOINTS
   # ==========================================
     
-  # List all
-  path('crmlistings/', views.listing_list, name='listing-list'),
-    
-  # Create (Handles FormData / File Uploads)
-  path('crmlistings/create/', views.listing_create, name='listing-create'),
-    
-  # Detail
-  path('crmlistings/<int:pk>/', views.listing_detail, name='listing-detail'),
-    
-  # Update (Handles FormData / File Uploads)
-  path('crmlistings/<int:pk>/update/', views.listing_update, name='listing-update'),
-    
-  # Delete Listing (Auto-deletes child images)
-  path('crmlistings/<int:pk>/delete/', views.listing_delete, name='listing-delete'),
+  
+    # ------------------------------------------------------------------
+    # Listings — list endpoints
+    # ------------------------------------------------------------------
 
-  # ==========================================
-  # LISTING IMAGE ENDPOINTS
-  # ==========================================
-    
-  # Delete a single gallery image
-  path('crmlisting-images/<int:pk>/delete/', views.listing_image_delete, name='listing-image-delete'),
+    # Preview / browse ALL listings (any authenticated user)
+    path('crmlistings/', views.get_all_listing, name='listing-list',),
 
+    # Only listings created by the logged-in user
+    path('crmlistings/my/', views.get_my_listing, name='listing-list-my', ),
+
+    # ------------------------------------------------------------------
+    # Listings — CRUD
+    # ------------------------------------------------------------------
+
+    # Create (multipart / file uploads)
+    path('crmlistings/create/', views.listing_create, name='listing-create',),
+
+    # Detail
+    path('crmlistings/<int:pk>/', views.listing_detail, name='listing-detail',),
+
+    # Update (multipart / file uploads)
+    path('crmlistings/<int:pk>/update/', views.listing_update, name='listing-update', ),
+
+    # Delete listing (also deletes title_deed, cover, videos, gallery files)
+    path('crmlistings/<int:pk>/delete/', views.listing_delete, name='listing-delete',),
+
+    # ------------------------------------------------------------------
+    # Listing images
+    # ------------------------------------------------------------------
+
+# Delete a single gallery image (file + DB row)
+path('crmlisting-images/<int:pk>/delete/', views.listing_image_delete, name='listing-image-delete',),
+    
+  # Listing Dashboard
+  path('listing_dashboard/', views.dashboard_all_listing, name='listing-dashboard',),
+
+  # Only listings created by the logged-in user
+  path('listing_dashboard/my/', views.dashboard_my_listing, name='listing-dashboard_my', ),
+
+# Listing Agent Report Summary
+# ------------------------------------------------------------------
+# Agent Listings Summary — CRUD endpoints
+# ------------------------------------------------------------------
+
+# List all agent listings (paginated, with ?search= / ?property_offer=)
+path('crm-agent-listings/',views.get_all_agent_listings, name='agent-listing-list',),
+
+# Create a new agent listing
+path('crm-agent-listings/create/', views.create_agent_listing, name='agent-listing-create',),
+
+# Update an existing agent listing (PUT or PATCH)
+path('crm-agent-listings/<int:pk>/update/', views.update_agent_listing, name='agent-listing-update',),
+
+# Delete an agent listing
+path('crm-agent-listings/<int:pk>/delete/', views.delete_agent_listing, name='agent-listing-delete',),
+
+# Per-zone totals of sales_no / rent_no (with optional date range + zone filter)
+path('crm-agent-listings/zone-summary/', views.agent_listings_zone_summary, name='agent-listing-zone-summary', ),
   #########################
   # End CRM & LISTINg
   #########################  
-    #=====================================
-    # Banks
-    #=====================================
+
+  #=====================================
+  # Banks
+  #=====================================
       # List with pagination
     path('banks/', views.BankListView.as_view(), name='bank-list'),
     
@@ -282,6 +343,18 @@ path('archive-properties/bulk-assign/', views.archive_property_bulk_assign, name
     
     # Deposit/Withdraw
     path('banks/<int:id>/transaction/', views.BankTransactionView.as_view(), name='bank-transaction'),
+
+    # Bulk create
+    path(
+    'transactions/bulk-create/',
+    views.transaction_bulk_create,
+    name='transaction-bulk-create',
+),
+  path(
+        'transactions/bulk-delete/',
+        views.transaction_bulk_delete,
+        name='transaction-bulk-delete',
+    ),
 
     
     #========================================
@@ -334,6 +407,13 @@ path('archive-properties/bulk-assign/', views.archive_property_bulk_assign, name
     path('transactions/<int:id>/', views.TransactionDetailView.as_view(), name='transaction-detail'),
     path('transactions/<int:id>/update/', views.TransactionUpdateView.as_view(), name='transaction-update'),
     path('transactions/<int:id>/delete/', views.TransactionDeleteView.as_view(), name='transaction-delete'),
+
+    # Transaction dashboard statistics
+    path(
+        "transaction-dashboard-stats/",
+        views.transaction_dashboard_stats,
+        name="transaction-dashboard-stats"
+    ),
 
     #===============================================
     # Dashbord
@@ -439,11 +519,34 @@ path('archive-properties/bulk-assign/', views.archive_property_bulk_assign, name
     path("monthly-payments/<int:pk>/", views.get_monthly_payment_details, name="get_monthly_payment_details", ),
     path("monthly-payments/<int:pk>/update/", views.update_monthly_payment, name="update_monthly_payment", ),
     path("monthly-payments/<int:pk>/delete/", views.delete_monthly_payment, name="delete_monthly_payment", ),
+    
+    # Dashbord State : 
+    # path("owners/", views.get_all_owners, name="get_all_owners"),
 
-     # Maintenance URLs
+    # path("units/", views.get_all_units, name="get_all_units"),
+
+    # path("rentals/", views.get_all_rentals, name="get_all_rentals"),
+  
+    # path("rents/", views.get_all_rents, name="get_all_rents"),
+
+    path(
+      "properties-dashboard-stats/",
+      views.properties_dashboard_stats,
+      name="properties_dashboard_stats",
+    ),
+    path(
+    "owner-dashboard-stats/",
+    views.owner_dashboard_stats,
+    name="owner_dashboard_stats",
+),
+    
+    
+    
+    # Maintenance URLs
     path('maintenances/', views.maintenance_list, name='maintenance-list'),
     path('maintenances/create/', views.maintenance_create, name='maintenance-create'),
     path('maintenances/<int:pk>/delete/', views.maintenance_delete, name='maintenance-delete'),
+    # path('maintenance/<int:pk>/', views.maintenance_update, name='maintenance-update'),
     
     ###########################################################    # website
     ###########################################################
@@ -495,6 +598,13 @@ path('archive-properties/bulk-assign/', views.archive_property_bulk_assign, name
     path("properties/", views.properties_list_view, name="properties-list"),
     path("properties/create/", views.property_create_view, name="property-create"), 
     path("properties/<int:pk>/delete/", views.property_delete_view, name="property-delete"),
+
+
+    # A 404 means Django has no matching URL route for that path.
+    path("visits/", views.visit_list, name="visit-list"),
+    path("visits/create/", views.visit_create, name="visit-create"),
+    path("visits/<int:pk>/delete/", views.visit_delete, name="visit-delete"),
+    path("visits/<int:pk>/update/", views.visit_update_view, name="visit-update"),
     
     # Cold Calls 
     path('cold-calls/', views.PropertyColdCallsListCreateView.as_view(), name='cold-calls-list-create'),
@@ -517,7 +627,13 @@ path('archive-properties/bulk-assign/', views.archive_property_bulk_assign, name
 
     # Fetch one
     path('monitor/<int:pk>/', views.monitor_detail, name='monitoring-detail'),
+    
 
+    # Interviews
+    path('interviews/', views.interviews_list, name='interviews-list'),
+    path('interviews/create/', views.interviews_create, name='interviews-create'),
+    path('interviews/<int:pk>/update/', views.interviews_update, name='interviews-update'),
+    path('interviews/<int:pk>/delete/', views.interviews_delete, name='interviews-delete'),
    
 ]
 

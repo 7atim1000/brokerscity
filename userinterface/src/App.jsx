@@ -8,11 +8,14 @@ import PrivateRouter from './components/PrivateRouter';
 // ARABIC PAGES
 // ==========================================
 import ArLogin from './pages/ar/Login';
+import ArOwnerLogin from './pages/ar/OwnerLogin';
+
 import ArDashboard from './pages/ar/Dashboard';
 import ArBank from './pages/ar/Bank';
 import ArCash from './pages/ar/Cash';
 import ArPaymentMethod from './pages/ar/PaymentMethod';
 import ArTransaction from './pages/ar/Transaction';
+import ArTDashboard from './pages/ar/TRDashboard';
 import ArAccounts from './pages/ar/Accounts';
 import ArWhatsApp from './pages/ar/WhatsApp';
 
@@ -23,6 +26,14 @@ import ArUnit from './pages/ar/Unit';
 import ArRental from './pages/ar/Rental';
 import ArRent from './pages/ar/RentList';
 import ArMontlyPayment from './pages/ar/MonthlyPayment';
+import ArPMDashboard from './pages/ar/PMDashboard';
+
+import ArOwnerDashboard from './pages/ar/OwnerDashboard' ;
+import ArOwnerContracts from './pages/ar/RentOwner'; 
+
+import ArInterviews from './pages/ar/Interviews'
+
+
 
 // Website
 import ArWebSiteLink from './pages/ar/WebSiteLink';
@@ -45,13 +56,13 @@ import ArCalledCalls from './pages/ar/CalledCalles';
 import ArArea from './pages/ar/WantedArea';
 import ArPermissions from './pages/ar/Permissions';
 import LeadsStagesGuide from './pages/ar/LeadsStagesGuide';
+import ArVisits from './pages/ar/Visits' ;
 
 // Leads & Ads
 import AdLandingPage from './pages/ar/AdLandingPage';
 import AdCreatePage from './pages/ar/AdCreatePage';
 import LeadsDashboard from './pages/ar/LeadsDashboard';
 import OfferSales from './pages/ar/offersale/OfferSales';
-
 
 // CRM Leads
 import CrmLeads from './pages/ar/CrmLeads'; 
@@ -68,6 +79,12 @@ import Signup from './pages/en/Signup';
 import EnDashboard from './pages/en/Dashboard'; 
 import EnLandLord from './pages/en/LandLord' ;
 import EnListing from './pages/en/Listing' ;
+import EnListingDashboard from './pages/en/ListingDashboard' ;
+import EnAreas from './pages/en/Locations' ;
+import EnOwnerShip from './pages/en/Ownership'
+import EnAgentListing from './pages/en/AgentListingSummary';
+import EnListingSummary from './pages/en/ListingSummary';
+
 import EnArchiveOwners from './pages/en/OwnersArchive';
 
 // EnDistribution'
@@ -94,15 +111,17 @@ function App() {
         {/* ========================================== */}
         <Route path="/ar/login" element={<ArLogin />} />
         <Route path="/login" element={<Login />} />
+        {/* ArOwnerLogin */}
+        <Route path="/ar/owner-login" element={<ArOwnerLogin />} />
         <Route path="/signup" element={<Signup />} />
         
         <Route path="/ar-whatsapp" element={<ArWhatsApp />} />
+        
         
         {/* Public Ads & Leads Dashboards */}
         <Route path="/ad-preview/:id" element={<AdLandingPage />} />
         <Route path="/ad/create" element={<AdCreatePage />} />
         <Route path="/leads" element={<LeadsDashboard />} />
-
         {/* Public Offer Sales */}
         <Route path="/offer-sales" element={<OfferSales />} />
 
@@ -132,6 +151,7 @@ function App() {
           <Route path="paymethod" element={<ArPaymentMethod />} />
           <Route path="accounts" element={<ArAccounts />} />
           <Route path="transaction" element={<ArTransaction />} />
+          <Route path="tr-dashboard" element={<ArTDashboard />} />
 
           <Route path="owner" element={<ArOwner />} />
           <Route path="unit" element={<ArUnit />} />
@@ -139,7 +159,11 @@ function App() {
           <Route path="rentals" element={<ArRental />} />
           <Route path="rent" element={<ArRent />} />
           <Route path="monthly-payment" element={<ArMontlyPayment />} />
+          <Route path="pm-dashboard" element={<ArPMDashboard />} />
 
+          <Route path="owner-dashboard" element={<ArOwnerDashboard />} />
+          <Route path="ownercontracts" element={<ArOwnerContracts />} />
+         
           <Route path="website" element={<ArWebSiteLink />} />
           <Route path="slider" element={<ArSlider />} />
 
@@ -151,9 +175,14 @@ function App() {
           <Route path="leadstagesguide" element={<LeadsStagesGuide />} />
 
           <Route path="monitor" element={<ArMonitor />} />
+          <Route path="visits" element={<ArVisits />} />
           <Route path="maintenance" element={<ArMaintenance />} />
           <Route path="property" element={<ArProperty />} />
           <Route path="calledcalls" element={<ArCalledCalls />} />
+          {/* ArInterviews */}
+          <Route path="interview" element={<ArInterviews />} />
+
+
           <Route path="area" element={<ArArea />} />
         </Route>
 
@@ -179,6 +208,16 @@ function App() {
           <Route path="archive" element={<EnArchiveOwners />} />
 
           <Route path="listing" element={<EnListing />} />
+          <Route path="listingdashboard" element={<EnListingDashboard />} />
+          {/* EnListingDashboard */}
+          {/* EnAreas */}
+          <Route path="areas" element={<EnAreas />} />
+          <Route path="ownership" element={<EnOwnerShip />} />
+          {/* EnAgentListing */}
+          <Route path="agent-listing" element={<EnAgentListing />} />
+          {/* EnListingSummary */}
+          <Route path="listing-summary" element={<EnListingSummary />} />
+
           {/**distribution */}
           <Route path="distribution" element={<EnDistribution />} />
           {/**permit */}

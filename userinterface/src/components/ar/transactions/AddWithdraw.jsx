@@ -1,28 +1,29 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
-import {
-    FaSave,
-    FaUniversity,
-    FaMoneyBillWave,
-    FaCheck,
-    FaUpload,
-    FaSignature,
-    FaEraser,
-    FaCalendarAlt
-} from 'react-icons/fa';
-import { MdClose } from 'react-icons/md';
+import { FaSave, FaUniversity, FaMoneyBillWave, FaCheck, FaUpload, FaSignature, FaEraser, FaCalendarAlt, FaCreditCard, FaWallet, FaMoneyCheckAlt } from 'react-icons/fa';
 import SignatureCanvas from 'react-signature-canvas';
 import { formatAmountInWords } from '../../../utils/numberToArabic';
 
 const BASE = import.meta.env.VITE_DJANGO_BASE_URL;
 
 // =============================================================
-// DATE FORMATTING HELPERS  (same as AddDeposit.jsx)
+// PAYMENT METHODS — mirrors backend PAYMENT_METHOD_CHOICES
 // =============================================================
-const MONTH_ABBR = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+const PAYMENT_METHODS = [
+    { value: 'bank_transfer', label: 'تحويل بنكي', icon: FaUniversity,     requires: 'bank' },
+    { value: 'cash',          label: 'نقدي',       icon: FaMoneyBillWave,  requires: 'cashbox' },
+    { value: 'card',          label: 'بطاقة',      icon: FaCreditCard,     requires: 'bank' },
+    { value: 'wallet',        label: 'محفظة',      icon: FaWallet,         requires: 'bank' },
+    { value: 'cheque',        label: 'شيك',        icon: FaMoneyCheckAlt,  requires: 'bank' },
 ];
+
+const getPaymentMethodMeta = (v) =>
+    PAYMENT_METHODS.find((m) => m.value === v) || null;
+
+// =============================================================
+// DATE HELPERS
+// =============================================================
+const MONTH_ABBR = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 const toDisplayDate = (value) => {
     if (!value) return '';
@@ -50,20 +51,24 @@ const toISODate = (display) => {
     const day = match[1].padStart(2, '0');
     const monName = match[2].slice(0, 3).toLowerCase();
     const year = match[3].length === 2 ? `20${match[3]}` : match[3];
-    const monIndex = MONTH_ABBR.findIndex(
-        (m) => m.toLowerCase() === monName
-    );
+    const monIndex = MONTH_ABBR.findIndex((m) => m.toLowerCase() === monName);
     if (monIndex === -1) return '';
     const month = String(monIndex + 1).padStart(2, '0');
     return `${year}-${month}-${day}`;
 };
 
+// ✅ Derive 'YYYY-MM' from a display date ('DD/Mon/YYYY' or ISO)
+const getMonthFromDisplayDate = (display) => {
+    const iso = toISODate(display);
+    if (!iso) return '';
+    return iso.slice(0, 7);
+};
+
 // =============================================================
-// ARABIC ERROR MESSAGE TRANSLATOR
+// ERROR TRANSLATOR
 // =============================================================
 const translateBackendError = (key, value) => {
     if (value === undefined || value === null || value === '') return '';
-
     const v = String(value);
 
     if (v.includes('Ensure this value is greater than or equal to')) {
@@ -78,29 +83,21 @@ const translateBackendError = (key, value) => {
         v.includes('This field may not be null') ||
         v.includes('This field may not be blank') ||
         v.includes('This field is required')
-    ) {
-        return 'هذا الحقل مطلوب';
-    }
+    ) return 'هذا الحقل مطلوب';
     if (
         v.includes('A valid number is required') ||
         v.includes('A valid integer is required')
-    ) {
-        return 'يرجى إدخال رقم صحيح';
-    }
+    ) return 'يرجى إدخال رقم صحيح';
     if (
         v.includes('Invalid date') ||
         v.includes('Date has wrong format') ||
         v.includes('Expected a date but got')
-    ) {
-        return 'صيغة التاريخ غير صحيحة';
-    }
+    ) return 'صيغة التاريخ غير صحيحة';
     if (
         v.includes('Enter a valid') ||
         v.includes('is not a valid') ||
         v.includes('Invalid pk')
-    ) {
-        return 'القيمة المدخلة غير صحيحة';
-    }
+    ) return 'القيمة المدخلة غير صحيحة';
 
     const keyLabels = {
         vat: 'الضريبة (VAT)',
@@ -113,6 +110,8 @@ const translateBackendError = (key, value) => {
         statement: 'البيان',
         transaction_no: 'رقم المعاملة',
         transaction_date: 'تاريخ المعاملة',
+        transaction_month: 'الشهر',
+        transaction_type: 'نوع المعاملة',
         currency: 'العملة',
         check_no: 'رقم الشيك',
         check_bank: 'بنك الشيك',
@@ -123,29 +122,15 @@ const translateBackendError = (key, value) => {
         document_no: 'رقم المستند',
         document: 'المستند',
         payment_method: 'طريقة الدفع',
-        type: 'نوع المعاملة'
     };
-
-    const label = keyLabels[key] || key;
-    return `${label}: ${v}`;
+    return `${keyLabels[key] || key}: ${v}`;
 };
 
-// =============================================================
-// DETECT DUPLICATE TRANSACTION NO
-// =============================================================
 const isDuplicateTransactionNoError = (errorData) => {
     if (!errorData || typeof errorData !== 'object') return false;
-
-    const candidateKeys = [
-        'transaction_no',
-        'transaction_number',
-        'transactionNo'
-    ];
-
-    for (const k of candidateKeys) {
+    for (const k of ['transaction_no', 'transaction_number', 'transactionNo']) {
         const val = errorData[k];
         if (!val) continue;
-
         const arr = Array.isArray(val) ? val : [val];
         for (const msg of arr) {
             const s = String(msg).toLowerCase();
@@ -155,12 +140,9 @@ const isDuplicateTransactionNoError = (errorData) => {
                 s.includes('must be unique') ||
                 s.includes('duplicate') ||
                 s.includes('already been used')
-            ) {
-                return true;
-            }
+            ) return true;
         }
     }
-
     return false;
 };
 
@@ -169,9 +151,8 @@ const AddWithdraw = ({
     transactionData,
     onSuccess,
     initialData,
-    isEditMode: initialEditMode
+    isEditMode: initialEditMode,
 }) => {
-
     const [isEditMode, setIsEditMode] = useState(initialEditMode || false);
     const [transactionId, setTransactionId] = useState(initialData?.id || null);
 
@@ -186,14 +167,12 @@ const AddWithdraw = ({
     // =========================================================
     // REFS
     // =========================================================
-    const accountFromRef = useRef(null);
     const accountToRef = useRef(null);
     const subtotalRef = useRef(null);
     const vatRef = useRef(null);
     const amountRef = useRef(null);
     const statementRef = useRef(null);
     const personReceiptRef = useRef(null);
-    const personDeliverRef = useRef(null);
     const notesRef = useRef(null);
     const documentNoRef = useRef(null);
     const documentFileRef = useRef(null);
@@ -204,27 +183,28 @@ const AddWithdraw = ({
     const transactionNoRef = useRef(null);
     const transactionDateRef = useRef(null);
     const transactionDatePickerRef = useRef(null);
-    const bankButtonRef = useRef(null);
-    const cashButtonRef = useRef(null);
+    const paymentMethodButtonRefs = useRef({});
     const bankRef = useRef(null);
     const cashboxRef = useRef(null);
     const checkToggleRef = useRef(null);
     const documentToggleRef = useRef(null);
     const submitButtonRef = useRef(null);
 
-    // 👇 Signature canvas refs
     const userSignatureRef = useRef(null);
     const managerSignatureRef = useRef(null);
     const secondPersonSignatureRef = useRef(null);
 
-    // 👇 Wrapper refs (focusable containers around signature canvases)
     const userSignatureWrapRef = useRef(null);
     const managerSignatureWrapRef = useRef(null);
     const secondPersonSignatureWrapRef = useRef(null);
 
+    // =========================================================
+    // DEFAULT FORM DATA
+    // =========================================================
     const defaultFormData = {
         transaction_date: toDisplayDate(new Date()),
-        type: 'withdraw',
+        transaction_month: getMonthFromDisplayDate(toDisplayDate(new Date())), // ✅ NEW
+        transaction_type: 'withdraw',
         subtotal: '',
         vat: '0.00',
         amount: '0.00',
@@ -248,7 +228,6 @@ const AddWithdraw = ({
         amount_to_arabic: '',
         amount_to_english: '',
         transaction_no: '',
-        transaction_user: null,
         user_signature: '',
         manager_signature: '',
         second_person_signature: '',
@@ -265,196 +244,161 @@ const AddWithdraw = ({
         { value: 'SAR', label: 'ريال سعودي' },
     ];
 
-    // ===== FIELD STATUS =====
-    const isAccountToFilled = formData.account_to && formData.account_to !== '';
-    const isSubtotalFilled =
-        formData.subtotal && parseFloat(formData.subtotal) > 0;
-    const isAmountFilled = formData.amount && parseFloat(formData.amount) > 0;
-    const isStatementFilled =
-        formData.statement && formData.statement.trim() !== '';
-    const isPersonReceiptFilled =
-        formData.person_receipt && formData.person_receipt.trim() !== '';
-    const isTransactionNoFilled =
-        formData.transaction_no && formData.transaction_no.trim() !== '';
-    const isUserSignatureFilled =
-        formData.user_signature && formData.user_signature.trim() !== '';
-    const isManagerSignatureFilled =
-        formData.manager_signature && formData.manager_signature.trim() !== '';
-    const isSecondPersonSignatureFilled =
-        formData.second_person_signature &&
-        formData.second_person_signature.trim() !== '';
+    // =========================================================
+    // FIELD FLAGS
+    // =========================================================
+    const isAccountToFilled   = formData.account_to && formData.account_to !== '';
+    const isSubtotalFilled    = formData.subtotal && parseFloat(formData.subtotal) > 0;
+    const isStatementFilled   = formData.statement && formData.statement.trim() !== '';
+    const isPersonReceiptFilled = formData.person_receipt && formData.person_receipt.trim() !== '';
+    const isTransactionNoFilled = formData.transaction_no && formData.transaction_no.trim() !== '';
 
     const getAmountInWords = () => {
-        if (!formData.amount || parseFloat(formData.amount) <= 0) {
-            return '';
-        }
+        if (!formData.amount || parseFloat(formData.amount) <= 0) return '';
         return formatAmountInWords(formData.amount);
     };
 
-    const getFieldBorderColor = (isFilled, error) => {
+    const getFieldBorderColor = (filled, error) => {
         if (error) return '#ef4444';
-        if (isFilled) return '#a47d52';
+        if (filled) return '#a47d52';
         return '#ef4444';
     };
 
-    const getFieldShadow = (isFilled, error) => {
+    const getFieldShadow = (filled, error) => {
         if (error) return '0 0 0 3px rgba(239, 68, 68, 0.15)';
-        if (isFilled) return '0 0 0 3px rgba(164, 125, 82, 0.12)';
+        if (filled) return '0 0 0 3px rgba(164, 125, 82, 0.12)';
         return '0 0 0 3px rgba(239, 68, 68, 0.08)';
     };
 
+    // =========================================================
+    // FETCHERS
+    // =========================================================
     const fetchAccounts = async () => {
         try {
             const token = localStorage.getItem('access_token');
             if (!token) return [];
-
-            const response = await fetch(`${BASE}/api/accounts/`, {
-                method: "GET",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${token}`
-                }
+            const r = await fetch(`${BASE}/api/accounts/`, {
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
             });
-
-            if (response.ok) {
-                const data = await response.json();
-                const accountsData = data.results || data || [];
-                setAccounts(accountsData);
-                return accountsData;
-            }
-        } catch (error) {
-            console.error('Error fetching accounts:', error);
+            if (!r.ok) return [];
+            const data = await r.json();
+            const list = data.results || data || [];
+            setAccounts(list);
+            return list;
+        } catch (e) {
+            console.error('fetchAccounts:', e);
+            return [];
         }
-        return [];
     };
 
     const fetchBanks = async () => {
         try {
             const token = localStorage.getItem('access_token');
-            if (!token) return;
-
-            const response = await fetch(`${BASE}/api/banks/`, {
-                method: "GET",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${token}`
-                }
+            if (!token) return [];
+            const r = await fetch(`${BASE}/api/banks/`, {
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
             });
-
-            if (response.ok) {
-                const data = await response.json();
-                setBanks(data.results || data || []);
-            }
-        } catch (error) {
-            console.error('Error fetching banks:', error);
+            if (!r.ok) return [];
+            const data = await r.json();
+            const list = data.results || data || [];
+            setBanks(list);
+            return list;
+        } catch (e) {
+            console.error('fetchBanks:', e);
+            return [];
         }
     };
 
     const fetchCashboxes = async () => {
         try {
             const token = localStorage.getItem('access_token');
-            if (!token) return;
-
-            const response = await fetch(`${BASE}/api/cashboxes/`, {
-                method: "GET",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${token}`
-                }
+            if (!token) return [];
+            const r = await fetch(`${BASE}/api/cashboxes/`, {
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
             });
-
-            if (response.ok) {
-                const data = await response.json();
-                setCashboxes(data.results || data || []);
-            }
-        } catch (error) {
-            console.error('Error fetching cashboxes:', error);
+            if (!r.ok) return [];
+            const data = await r.json();
+            const list = data.results || data || [];
+            setCashboxes(list);
+            return list;
+        } catch (e) {
+            console.error('fetchCashboxes:', e);
+            return [];
         }
     };
 
-    const findAccountIdByName = (accountName, accountsList) => {
-        if (!accountName || !accountsList || accountsList.length === 0) {
-            return '';
-        }
-
-        if (!isNaN(accountName) && accountName !== '') {
-            return accountName;
-        }
-
-        let found = accountsList.find(acc =>
-            acc.name === accountName ||
-            acc.name?.trim() === accountName?.trim()
+    const findAccountIdByName = (accountName, list) => {
+        if (!accountName || !list || list.length === 0) return '';
+        if (!isNaN(accountName) && accountName !== '') return accountName;
+        let found = list.find(
+            (a) => a.name === accountName || a.name?.trim() === accountName?.trim(),
         );
-
         if (!found) {
-            found = accountsList.find(acc =>
-                acc.name?.toLowerCase() === accountName?.toLowerCase() ||
-                acc.name?.toLowerCase().trim() === accountName?.toLowerCase().trim()
+            found = list.find(
+                (a) =>
+                    a.name?.toLowerCase().trim() ===
+                    accountName?.toLowerCase().trim(),
             );
         }
-
-        if (!found) {
-            console.warn('No matching account found for name:', accountName);
-            console.warn('Available accounts:', accountsList.map(a => a.name));
-            return '';
-        }
-
-        return found.id;
+        return found ? found.id : '';
     };
 
+    // =========================================================
+    // PAYMENT METHOD HANDLER
+    // =========================================================
     const handlePaymentMethodChange = (method) => {
-        if (method !== 'banks' && method !== 'cash') return;
-
+        if (!PAYMENT_METHODS.some((m) => m.value === method)) return;
         setPaymentMethod(method);
-        setFormData(prev => ({
+
+        const meta = getPaymentMethodMeta(method);
+        setFormData((prev) => ({
             ...prev,
             payment_method: method,
-            ...(method === 'banks' ? { cashbox: '' } : { bank: '' })
+            ...(meta?.requires === 'bank' ? { cashbox: '' } : { bank: '' }),
+            ...(method === 'cheque' ? { has_check: true } : {}),
         }));
 
-        setErrors(prev => ({
+        setErrors((prev) => ({
             ...prev,
             payment_method: '',
-            ...(method === 'banks' ? { cashbox: '' } : { bank: '' })
+            ...(meta?.requires === 'bank' ? { cashbox: '' } : { bank: '' }),
         }));
     };
 
+    // =========================================================
+    // INITIAL LOAD
+    // =========================================================
     const initialDataId = initialData?.id ?? null;
 
-    // =========================================================
-    // LOAD EXISTING SIGNATURE INTO CANVAS
-    // =========================================================
     const loadSignatureIntoCanvas = (canvasRef, dataUrl) => {
         if (!canvasRef?.current || !dataUrl) return;
-
         try {
             const canvas = canvasRef.current.getCanvas();
             const ctx = canvas.getContext('2d');
             const img = new Image();
             img.onload = () => {
-                const ratio = Math.min(
-                    canvas.width / img.width,
-                    canvas.height / img.height
-                );
-                const newWidth = img.width * ratio;
-                const newHeight = img.height * ratio;
-                const x = (canvas.width - newWidth) / 2;
-                const y = (canvas.height - newHeight) / 2;
-                ctx.drawImage(img, x, y, newWidth, newHeight);
+                const ratio = Math.min(canvas.width / img.width, canvas.height / img.height);
+                const nw = img.width * ratio;
+                const nh = img.height * ratio;
+                const x = (canvas.width - nw) / 2;
+                const y = (canvas.height - nh) / 2;
+                ctx.drawImage(img, x, y, nw, nh);
             };
             img.src = dataUrl;
         } catch (err) {
-            console.warn('Failed to load signature into canvas:', err);
+            console.warn('loadSignatureIntoCanvas:', err);
         }
     };
 
     useEffect(() => {
         let cancelled = false;
+        const hasInitialData =
+            initialData && Object.keys(initialData).length > 0;
 
-        if (!initialData || Object.keys(initialData).length === 0) {
+        if (!hasInitialData) {
             setIsEditMode(false);
             setTransactionId(null);
-            setFormData(defaultFormData);
+            setFormData({ ...defaultFormData });
             setPaymentMethod(null);
             setErrors({});
             setIsDataLoaded(false);
@@ -464,54 +408,44 @@ const AddWithdraw = ({
             const accountsData = await fetchAccounts();
             await fetchBanks();
             await fetchCashboxes();
-
             if (cancelled) return;
 
-            if (initialData && Object.keys(initialData).length > 0) {
-                console.log('Populating form with initialData:', initialData);
-
+            if (hasInitialData) {
                 setIsEditMode(true);
                 setTransactionId(initialData.id);
 
-                const bankId = typeof initialData.bank === 'object'
-                    ? initialData.bank?.id || ''
-                    : initialData.bank || '';
-
-                const cashboxId = typeof initialData.cashbox === 'object'
-                    ? initialData.cashbox?.id || ''
-                    : initialData.cashbox || '';
+                const bankId =
+                    typeof initialData.bank === 'object'
+                        ? initialData.bank?.id || ''
+                        : initialData.bank || '';
+                const cashboxId =
+                    typeof initialData.cashbox === 'object'
+                        ? initialData.cashbox?.id || ''
+                        : initialData.cashbox || '';
 
                 let accountFromValue = initialData.account_from || '';
                 let accountToValue = initialData.account_to || '';
 
-                if (accountsData && accountsData.length > 0) {
-                    const foundAccountFromId = findAccountIdByName(accountFromValue, accountsData);
-                    if (foundAccountFromId) {
-                        accountFromValue = foundAccountFromId;
-                    } else {
-                        console.warn('Could not find account_from ID for:', accountFromValue);
-                    }
-
+                if (accountsData?.length) {
+                    const foundA = findAccountIdByName(accountFromValue, accountsData);
+                    if (foundA) accountFromValue = foundA;
                     if (accountToValue && isNaN(accountToValue)) {
-                        const foundAccountToId = findAccountIdByName(accountToValue, accountsData);
-                        if (foundAccountToId) {
-                            accountToValue = foundAccountToId;
-                        }
+                        const foundB = findAccountIdByName(accountToValue, accountsData);
+                        if (foundB) accountToValue = foundB;
                     }
                 }
 
-                // Compute subtotal/vat/amount
                 const loadedSubtotal =
                     initialData.subtotal !== undefined &&
                     initialData.subtotal !== null &&
                     initialData.subtotal !== ''
                         ? parseFloat(initialData.subtotal).toFixed(2)
-                        : (initialData.amount
-                              ? (
-                                    parseFloat(initialData.amount) -
-                                    parseFloat(initialData.vat || 0)
-                                ).toFixed(2)
-                              : '');
+                        : initialData.amount
+                        ? (
+                              parseFloat(initialData.amount) -
+                              parseFloat(initialData.vat || 0)
+                          ).toFixed(2)
+                        : '';
 
                 const loadedVat =
                     initialData.vat !== undefined &&
@@ -530,12 +464,17 @@ const AddWithdraw = ({
                               (parseFloat(loadedVat || 0) || 0)
                           ).toFixed(2);
 
+                const loadedDisplayDate = initialData.transaction_date
+                    ? toDisplayDate(initialData.transaction_date)
+                    : toDisplayDate(new Date());
+
                 setFormData({
                     ...defaultFormData,
                     ...initialData,
-                    transaction_date: initialData.transaction_date
-                        ? toDisplayDate(initialData.transaction_date)
-                        : toDisplayDate(new Date()),
+                    transaction_date: loadedDisplayDate,
+                    transaction_month:                                  // ✅ NEW
+                        initialData.transaction_month ||
+                        getMonthFromDisplayDate(loadedDisplayDate),
                     subtotal: loadedSubtotal,
                     vat: loadedVat,
                     amount: loadedAmount,
@@ -557,23 +496,21 @@ const AddWithdraw = ({
                     amount_to_arabic: initialData.amount_to_arabic || '',
                     amount_to_english: initialData.amount_to_english || '',
                     transaction_no: initialData.transaction_no || '',
-                    transaction_user: initialData.transaction_user || null,
                     user_signature: initialData.user_signature || '',
                     manager_signature: initialData.manager_signature || '',
-                    second_person_signature: initialData.second_person_signature || '',
+                    second_person_signature:
+                        initialData.second_person_signature || '',
                     created_at: initialData.created_at || '',
                     updated_at: initialData.updated_at || '',
                 });
 
-                if (initialData.payment_method) {
-                    setPaymentMethod(initialData.payment_method);
-                } else if (bankId) {
-                    setPaymentMethod('banks');
-                } else if (cashboxId) {
-                    setPaymentMethod('cash');
-                } else {
-                    setPaymentMethod(null);
-                }
+                // Resolve payment method (legacy "banks" → "bank_transfer")
+                const pm = initialData.payment_method;
+                if (pm === 'banks') setPaymentMethod('bank_transfer');
+                else if (PAYMENT_METHODS.some((m) => m.value === pm)) setPaymentMethod(pm);
+                else if (bankId) setPaymentMethod('bank_transfer');
+                else if (cashboxId) setPaymentMethod('cash');
+                else setPaymentMethod(null);
 
                 setTimeout(() => {
                     if (initialData.user_signature) {
@@ -587,172 +524,108 @@ const AddWithdraw = ({
                     }
                 }, 200);
             }
-
-            if (!cancelled) {
-                setIsDataLoaded(true);
-            }
+            if (!cancelled) setIsDataLoaded(true);
         };
 
         loadDataAndPopulate();
-
         return () => {
             cancelled = true;
         };
     }, [initialDataId]);
 
+    // =========================================================
+    // HANDLE INPUT
+    // =========================================================
     const handleChange = (e) => {
         const { name, value, type, checked, files } = e.target;
 
         if (type === 'file') {
-            setFormData({ ...formData, [name]: files[0] });
-            if (files[0]) {
-                setErrors({ ...errors, [name]: '' });
-            }
-        } else if (type === 'checkbox') {
-            setFormData({ ...formData, [name]: checked });
-        } else {
-            // ---- Date display filter: allow digits + letters + / - . ----
-            if (name === 'transaction_date') {
-                const cleaned = String(value).replace(/[^\dA-Za-z\/\-\s]/g, '');
-                setFormData((prev) => ({ ...prev, [name]: cleaned }));
-                setErrors((prev) => ({ ...prev, [name]: '' }));
-                return;
-            }
-
-            setFormData((prev) => {
-                const updated = { ...prev, [name]: value };
-
-                // 👇 recompute amount when subtotal or vat changes
-                if (name === 'subtotal' || name === 'vat') {
-                    const sub = parseFloat(
-                        name === 'subtotal' ? value : updated.subtotal
-                    ) || 0;
-                    const v = parseFloat(
-                        name === 'vat' ? value : updated.vat
-                    ) || 0;
-                    const total = (sub + v).toFixed(2);
-
-                    updated.amount = total;
-
-                    if (parseFloat(total) > 0) {
-                        updated.amount_to_arabic =
-                            formatAmountInWords(parseFloat(total));
-                        updated.amount_to_english =
-                            formatAmountInWords(parseFloat(total));
-                    } else {
-                        updated.amount_to_arabic = '';
-                        updated.amount_to_english = '';
-                    }
-                }
-
-                // 👇 keep words in sync for plain amount edits
-                if (name === 'amount' && value) {
-                    const amountNum = parseFloat(value);
-                    if (amountNum > 0) {
-                        updated.amount_to_arabic =
-                            formatAmountInWords(amountNum);
-                        updated.amount_to_english =
-                            formatAmountInWords(amountNum);
-                    }
-                }
-
-                return updated;
-            });
-
-            setErrors({ ...errors, [name]: '' });
+            const file = files?.[0] || null;
+            setFormData((prev) => ({ ...prev, [name]: file }));
+            if (file) setErrors((prev) => ({ ...prev, [name]: '' }));
+            return;
         }
+
+        if (type === 'checkbox') {
+            setFormData((prev) => ({ ...prev, [name]: checked }));
+            return;
+        }
+
+        if (name === 'transaction_date') {
+            const cleaned = String(value).replace(/[^\dA-Za-z\/\-\s]/g, '');
+            setFormData((prev) => ({
+                ...prev,
+                [name]: cleaned,
+                transaction_month: getMonthFromDisplayDate(cleaned), // ✅ NEW
+            }));
+            setErrors((prev) => ({ ...prev, [name]: '' }));
+            return;
+        }
+
+        setFormData((prev) => {
+            const updated = { ...prev, [name]: value };
+            if (name === 'subtotal' || name === 'vat') {
+                const sub = parseFloat(name === 'subtotal' ? value : updated.subtotal) || 0;
+                const v = parseFloat(name === 'vat' ? value : updated.vat) || 0;
+                const total = (sub + v).toFixed(2);
+                updated.amount = total;
+                if (parseFloat(total) > 0) {
+                    updated.amount_to_arabic = formatAmountInWords(parseFloat(total));
+                    updated.amount_to_english = formatAmountInWords(parseFloat(total));
+                } else {
+                    updated.amount_to_arabic = '';
+                    updated.amount_to_english = '';
+                }
+            }
+            return updated;
+        });
+
+        setErrors((prev) => ({ ...prev, [name]: '' }));
     };
 
-    // =========================================================
-    // HANDLE DATE PICKER CHANGE (native <input type="date">)
-    // =========================================================
     const handleDatePickerChange = (e) => {
-        const iso = e.target.value; // "2026-10-10"
+        const iso = e.target.value;
         if (!iso) return;
-
         const [y, m, d] = iso.split('-');
         const dateObj = new Date(Number(y), Number(m) - 1, Number(d));
-
         setFormData((prev) => ({
             ...prev,
-            transaction_date: toDisplayDate(dateObj)
+            transaction_date: toDisplayDate(dateObj),
+            transaction_month: iso.slice(0, 7), // ✅ NEW
         }));
-
         setErrors((prev) => ({ ...prev, transaction_date: '' }));
-
-        setTimeout(() => {
-            transactionDateRef.current?.focus();
-        }, 0);
+        setTimeout(() => transactionDateRef.current?.focus(), 0);
     };
 
-    const datePickerValue = (() => {
-        const iso = toISODate(formData.transaction_date);
-        return iso || '';
-    })();
+    const datePickerValue = (() => toISODate(formData.transaction_date) || '')();
 
     // =========================================================
-    // ENTER NAVIGATION (GENERIC)
+    // ENTER NAVIGATION
     // =========================================================
     const focusAndOpen = (target) => {
         if (!target) return false;
-
-        const el =
-            target.current ||
-            (target instanceof HTMLElement ? target : null);
-
+        const el = target.current || (target instanceof HTMLElement ? target : null);
         if (!el) return false;
-
-        try {
-            el.focus({ preventScroll: false });
-        } catch {
-            /* noop */
-        }
-
+        try { el.focus({ preventScroll: false }); } catch {}
         const tag = el.tagName?.toLowerCase();
-
-        if (tag === 'select') {
-            try {
-                el.showPicker?.();
-            } catch {
-                /* noop */
-            }
-        } else if (tag === 'button') {
-            el.click?.();
-        } else if (el.type === 'file') {
-            try {
-                el.click?.();
-            } catch {
-                /* noop */
-            }
-        }
-
+        if (tag === 'select') { try { el.showPicker?.(); } catch {} }
+        else if (tag === 'button') { el.click?.(); }
+        else if (el.type === 'file') { try { el.click?.(); } catch {} }
         return true;
     };
 
     const handleKeyDown = (e, nextTarget) => {
         if (e.key !== 'Enter') return;
-
-        if (
-            e.target.tagName === 'TEXTAREA' &&
-            (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey)
-        ) {
-            return;
-        }
-
+        if (e.target.tagName === 'TEXTAREA' && (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey)) return;
         e.preventDefault();
-
-        if (nextTarget) {
-            focusAndOpen(nextTarget);
-        }
+        if (nextTarget) focusAndOpen(nextTarget);
     };
 
     // =========================================================
-    // SIGNATURE HELPERS
+    // SIGNATURES
     // =========================================================
     const clearSignature = (canvasRef) => {
-        if (canvasRef?.current) {
-            canvasRef.current.clear();
-        }
+        if (canvasRef?.current) canvasRef.current.clear();
     };
 
     const getSignatureData = (canvasRef) => {
@@ -761,13 +634,18 @@ const AddWithdraw = ({
             if (canvasRef.current.isEmpty()) return '';
             return canvasRef.current.getCanvas().toDataURL('image/png');
         } catch (err) {
-            console.error('Error getting signature data:', err);
+            console.error('getSignatureData:', err);
             return '';
         }
     };
 
+    // =========================================================
+    // SUBMIT
+    // =========================================================
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (loading) return;
+
         setLoading(true);
         setErrors({});
 
@@ -775,112 +653,87 @@ const AddWithdraw = ({
             const token = localStorage.getItem('access_token');
             if (!token) {
                 toast.error('يرجى تسجيل الدخول');
-                setLoading(false);
                 return;
             }
 
-            // =================================================
-            // VALIDATION — ONLY 3 REQUIRED FIELDS
-            // =================================================
             const newErrors = {};
-
             if (!formData.subtotal || parseFloat(formData.subtotal) <= 0) {
                 newErrors.subtotal = 'يرجى إدخال المبلغ';
             }
-            if (
-                !formData.transaction_no ||
-                formData.transaction_no.trim() === ''
-            ) {
+            if (!formData.transaction_no || formData.transaction_no.trim() === '') {
                 newErrors.transaction_no = 'يرجى إدخال رقم المعاملة';
             }
-            if (
-                !formData.statement ||
-                formData.statement.trim() === ''
-            ) {
+            if (!formData.statement || formData.statement.trim() === '') {
                 newErrors.statement = 'يرجى إدخال البيان';
+            }
+            if (!paymentMethod) {
+                newErrors.payment_method = 'يرجى اختيار طريقة الدفع';
+            }
+
+            const pmMeta = getPaymentMethodMeta(paymentMethod);
+            if (pmMeta?.requires === 'bank' && !formData.bank) {
+                newErrors.bank = 'يرجى اختيار البنك';
+            }
+            if (pmMeta?.requires === 'cashbox' && !formData.cashbox) {
+                newErrors.cashbox = 'يرجى اختيار الخزينة';
+            }
+            if (paymentMethod === 'cheque') {
+                if (!formData.check_no) newErrors.check_no = 'رقم الشيك مطلوب';
+                if (!formData.check_bank) newErrors.check_bank = 'بنك الشيك مطلوب';
+                if (!formData.check_date) newErrors.check_date = 'تاريخ الشيك مطلوب';
             }
 
             if (Object.keys(newErrors).length > 0) {
                 setErrors(newErrors);
-
-                Object.values(newErrors).forEach((msg) => {
-                    toast.error(`❌ ${msg}`);
-                });
-
-                setLoading(false);
+                Object.values(newErrors).forEach((m) => toast.error(`❌ ${m}`));
                 return;
             }
 
-            // =================================================
-            // SIGNATURES
-            // =================================================
-            const userSignatureData =
-                getSignatureData(userSignatureRef) ||
-                formData.user_signature ||
-                '';
+            const userSignatureData = getSignatureData(userSignatureRef) || formData.user_signature || '';
+            const managerSignatureData = getSignatureData(managerSignatureRef) || formData.manager_signature || '';
+            const secondPersonSignatureData = getSignatureData(secondPersonSignatureRef) || formData.second_person_signature || '';
 
-            const managerSignatureData =
-                getSignatureData(managerSignatureRef) ||
-                formData.manager_signature ||
-                '';
-
-            const secondPersonSignatureData =
-                getSignatureData(secondPersonSignatureRef) ||
-                formData.second_person_signature ||
-                '';
-
-            // =================================================
-            // PREPARE DATA
-            // =================================================
             const computedSubtotal = parseFloat(formData.subtotal) || 0;
             const rawVat = parseFloat(formData.vat);
             const hasVat = !isNaN(rawVat) && rawVat > 0;
             const computedVat = hasVat ? parseFloat(rawVat.toFixed(2)) : 0;
-            const computedAmount = parseFloat(
-                (computedSubtotal + computedVat).toFixed(2)
-            );
 
             const isoDate =
                 toISODate(formData.transaction_date) ||
                 formData.transaction_date ||
                 toISODate(toDisplayDate(new Date()));
 
-            let submitData = {
-                type: 'withdraw',
+            // ✅ Send only writable fields
+            const submitData = {
+                transaction_type: 'withdraw',
                 transaction_date: isoDate,
+                transaction_month:                                             // ✅ NEW
+                    formData.transaction_month ||
+                    getMonthFromDisplayDate(formData.transaction_date),
                 subtotal: computedSubtotal,
-                amount: computedAmount,
+                vat: computedVat,
                 payment_method: paymentMethod,
                 account_from: '',
                 account_to: formData.account_to,
                 statement: formData.statement,
-                has_check: formData.has_check,
+                has_check: paymentMethod === 'cheque' ? true : formData.has_check,
                 currency: formData.currency || 'AED',
+                person_receipt: formData.person_receipt || '',
+                notes: formData.notes || '',
+                user_signature: userSignatureData,
+                manager_signature: managerSignatureData,
+                second_person_signature: secondPersonSignatureData,
                 transaction_no: formData.transaction_no || '',
             };
 
-            if (hasVat) {
-                submitData.vat = computedVat;
+            if (pmMeta?.requires === 'bank' && formData.bank) {
+                submitData.bank = parseInt(formData.bank, 10);
+            }
+            if (pmMeta?.requires === 'cashbox' && formData.cashbox) {
+                submitData.cashbox = parseInt(formData.cashbox, 10);
             }
 
-            if (submitData.type === 'withdraw') {
-                submitData.person_receipt = formData.person_receipt || '';
-            } else if (submitData.type === 'deposit') {
-                submitData.person_deliver = formData.person_deliver || '';
-            }
-
-            submitData.notes = formData.notes || '';
-            submitData.user_signature = userSignatureData;
-            submitData.manager_signature = managerSignatureData;
-            submitData.second_person_signature = secondPersonSignatureData;
-
-            if (paymentMethod === 'banks') {
-                submitData.bank = parseInt(formData.bank);
-            } else if (paymentMethod === 'cash') {
-                submitData.cashbox = parseInt(formData.cashbox);
-            }
-
-            if (formData.has_check) {
+            if (submitData.has_check) {
                 submitData.check_no = formData.check_no || '';
                 submitData.check_bank = formData.check_bank || '';
                 submitData.check_date = formData.check_date || '';
@@ -888,17 +741,10 @@ const AddWithdraw = ({
 
             let hasFileUpload = false;
             let actualFile = null;
-
             if (formData.has_document) {
                 submitData.has_document = true;
                 submitData.document_no = formData.document_no || '';
-
                 if (formData.document instanceof File || formData.document instanceof Blob) {
-                    hasFileUpload = true;
-                    actualFile = formData.document;
-                } else if (typeof formData.document === 'string' && formData.document.startsWith('http')) {
-                    hasFileUpload = false;
-                } else if (typeof formData.document === 'string' && formData.document !== '') {
                     hasFileUpload = true;
                     actualFile = formData.document;
                 }
@@ -909,176 +755,79 @@ const AddWithdraw = ({
             const url = isEditMode
                 ? `${BASE}/api/transactions/${transactionId}/update/`
                 : `${BASE}/api/transactions/create/`;
-
             const method = isEditMode ? 'PUT' : 'POST';
 
             let response;
-
             if (hasFileUpload && actualFile) {
-                const formDataObj = new FormData();
-
-                Object.keys(submitData).forEach(key => {
-                    if (submitData[key] !== undefined && submitData[key] !== null) {
-                        formDataObj.append(key, submitData[key]);
-                    }
+                const fd = new FormData();
+                Object.keys(submitData).forEach((k) => {
+                    const v = submitData[k];
+                    if (v !== undefined && v !== null) fd.append(k, v);
                 });
-
-                formDataObj.append('document', actualFile);
-
+                fd.append('document', actualFile);
                 response = await fetch(url, {
-                    method: method,
-                    headers: {
-                        "Authorization": `Bearer ${token}`
-                    },
-                    body: formDataObj
+                    method,
+                    headers: { Authorization: `Bearer ${token}` },
+                    body: fd,
                 });
             } else {
-                const cleanData = {};
-                Object.keys(submitData).forEach(key => {
-                    if (submitData[key] !== undefined) {
-                        cleanData[key] = submitData[key];
-                    }
-                });
-
                 response = await fetch(url, {
-                    method: method,
+                    method,
                     headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": `Bearer ${token}`
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`,
                     },
-                    body: JSON.stringify(cleanData)
+                    body: JSON.stringify(submitData),
                 });
             }
 
             if (!response.ok) {
                 let errorData = null;
-                try {
-                    errorData = await response.json();
-                } catch {
-                    errorData = null;
-                }
+                try { errorData = await response.json(); } catch {}
                 console.error('Error response:', errorData);
 
                 if (isDuplicateTransactionNoError(errorData)) {
-                    toast.error(
-                        '❌ رقم المعاملة مستخدم بالفعل، يرجى إدخال رقم آخر'
-                    );
-
-                    setErrors((prev) => ({
-                        ...prev,
-                        transaction_no:
-                            'رقم المعاملة مستخدم بالفعل، يرجى إدخال رقم آخر'
+                    toast.error('❌ رقم المعاملة مستخدم بالفعل، يرجى إدخال رقم آخر');
+                    setErrors((p) => ({
+                        ...p,
+                        transaction_no: 'رقم المعاملة مستخدم بالفعل، يرجى إدخال رقم آخر',
                     }));
-
-                    setLoading(false);
                     return;
                 }
 
                 if (errorData) {
-                    const errorMessages = [];
-                    Object.keys(errorData).forEach(key => {
-                        const value = errorData[key];
-                        if (Array.isArray(value)) {
-                            value.forEach((v) => {
-                                errorMessages.push(
-                                    translateBackendError(key, v)
-                                );
-                            });
-                        } else if (typeof value === 'string') {
-                            errorMessages.push(
-                                translateBackendError(key, value)
-                            );
-                        }
+                    const msgs = [];
+                    Object.keys(errorData).forEach((k) => {
+                        const v = errorData[k];
+                        if (Array.isArray(v)) v.forEach((x) => msgs.push(translateBackendError(k, x)));
+                        else if (typeof v === 'string') msgs.push(translateBackendError(k, v));
                     });
-                    throw new Error(
-                        errorMessages.join('\n') ||
-                        'فشل حفظ المعاملة، يرجى المحاولة مرة أخرى'
-                    );
+                    throw new Error(msgs.join('\n') || 'فشل حفظ المعاملة، يرجى المحاولة مرة أخرى');
                 }
                 throw new Error('فشل حفظ المعاملة، يرجى المحاولة مرة أخرى');
             }
 
-            const result = await response.json();
-
-            if (!isEditMode) {
-                toast.success('✅ تم إضافة السحب بنجاح');
-            } else {
-                toast.success('✅ تم تحديث السحب بنجاح');
-            }
+            toast.success(
+                isEditMode
+                    ? '✅ تم تحديث السحب بنجاح'
+                    : '✅ تم إضافة السحب بنجاح'
+            );
 
             onSuccess?.();
             handleClose();
-
         } catch (error) {
             console.error('Error saving transaction:', error);
-            toast.error(
-                '❌ ' +
-                    (error?.message ||
-                        'حدث خطأ أثناء حفظ المعاملة، يرجى المحاولة مرة أخرى')
-            );
+            toast.error('❌ ' + (error?.message || 'حدث خطأ أثناء حفظ المعاملة، يرجى المحاولة مرة أخرى'));
         } finally {
             setLoading(false);
         }
     };
 
-    const fetchTransactionDetails = async (transactionId) => {
-        try {
-            const token = localStorage.getItem('access_token');
-            const response = await fetch(`${BASE}/api/transactions/${transactionId}/`, {
-                headers: {
-                    "Authorization": `Bearer ${token}`
-                }
-            });
-
-            if (response.ok) {
-                const data = await response.json();
-
-                let accountFromId = data.account_from || '';
-                let accountToId = data.account_to || '';
-
-                if (accountFromId && isNaN(accountFromId) && accounts.length > 0) {
-                    const foundId = findAccountIdByName(accountFromId, accounts);
-                    if (foundId) {
-                        accountFromId = foundId;
-                    }
-                }
-
-                if (accountToId && isNaN(accountToId) && accounts.length > 0) {
-                    const foundId = findAccountIdByName(accountToId, accounts);
-                    if (foundId) {
-                        accountToId = foundId;
-                    }
-                }
-
-                setFormData(prev => ({
-                    ...prev,
-                    ...data,
-                    account_from: accountFromId,
-                    account_to: accountToId,
-                    bank: data.bank?.id || data.bank || prev.bank,
-                    cashbox: data.cashbox?.id || data.cashbox || prev.cashbox,
-                    transaction_user: data.transaction_user || prev.transaction_user,
-                }));
-
-                if (data.payment_method) {
-                    setPaymentMethod(data.payment_method);
-                } else if (data.bank) {
-                    setPaymentMethod('banks');
-                } else if (data.cashbox) {
-                    setPaymentMethod('cash');
-                }
-
-                return data;
-            }
-        } catch (error) {
-            console.error('Error fetching transaction details:', error);
-        }
-    };
-
     const handleClose = () => {
+        if (loading) return;
         setIsEditMode(false);
         setTransactionId(null);
-        setFormData(defaultFormData);
+        setFormData({ ...defaultFormData });
         setPaymentMethod(null);
         setErrors({});
         setLoading(false);
@@ -1087,32 +836,21 @@ const AddWithdraw = ({
 
     const formatDate = (dateString) => {
         if (!dateString) return '';
-        const date = new Date(dateString);
-        return date.toLocaleDateString('ar-EG', {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
+        const d = new Date(dateString);
+        return d.toLocaleDateString('ar-EG', {
+            year: 'numeric', month: 'long', day: 'numeric',
+            hour: '2-digit', minute: '2-digit',
         });
-    };
-
-    const getUserDisplayName = (user) => {
-        if (!user) return 'غير معروف';
-        if (typeof user === 'object') {
-            return user.username || user.name || user.id || 'غير معروف';
-        }
-        return user;
     };
 
     const getAccountName = (accountId) => {
         if (!accountId) return '';
-        const account = accounts.find(acc => acc.id === parseInt(accountId));
-        return account ? account.name : accountId;
+        const a = accounts.find((x) => x.id === parseInt(accountId));
+        return a ? a.name : accountId;
     };
 
     // =========================================================
-    // SIGNATURE CANVAS WRAPPER
+    // SIGNATURE FIELD
     // =========================================================
     const SignatureField = ({
         label,
@@ -1121,13 +859,11 @@ const AddWithdraw = ({
         placeholder,
         wrapRef,
         nextTarget,
-        height = 96 // default ≈ h-24
+        height = 350,
     }) => (
         <div className="space-y-1">
             <div className="flex items-center justify-between">
-                <label className="block text-xs font-medium text-gray-600">
-                    {label}
-                </label>
+                <label className="block text-xs font-medium text-gray-600">{label}</label>
                 <button
                     type="button"
                     onClick={() => clearSignature(canvasRef)}
@@ -1138,16 +874,15 @@ const AddWithdraw = ({
                     مسح
                 </button>
             </div>
-
             <div
                 ref={wrapRef}
                 tabIndex={0}
                 onKeyDown={(e) => handleKeyDown(e, nextTarget)}
-                className="relative bg-white rounded-sm border-2 border-dashed overflow-hidden focus:outline-none focus:ring-2 focus:ring-[#a47d52]/30"
+                className="relative bg-white rounded-xs border-2 border-dashed overflow-hidden focus:outline-none focus:ring-2 focus:ring-[#a47d52]/30"
                 style={{
                     borderColor: '#a47d52',
                     boxShadow: '0 0 0 3px rgba(164, 125, 82, 0.08)',
-                    height: `${height}px`
+                    height: `${height}px`,
                 }}
             >
                 <SignatureCanvas
@@ -1155,9 +890,8 @@ const AddWithdraw = ({
                     penColor="#1e293b"
                     backgroundColor="rgba(255,255,255,0)"
                     canvasProps={{
-                        className:
-                            'w-full h-full touch-none cursor-crosshair',
-                        style: { touchAction: 'none' }
+                        className: 'w-full h-full touch-none cursor-crosshair',
+                        style: { touchAction: 'none' },
                     }}
                 />
                 {!existingData && (
@@ -1169,23 +903,34 @@ const AddWithdraw = ({
         </div>
     );
 
+    // =========================================================
+    // RENDER
+    // =========================================================
+    const paymentMeta = getPaymentMethodMeta(paymentMethod);
+    const isCheque = paymentMethod === 'cheque';
+    const showBank = paymentMeta?.requires === 'bank';
+    const showCashbox = paymentMeta?.requires === 'cashbox';
+
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/1 backdrop-blur-sm p-4">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
-                {/* Header */}
-                <div className="flex justify-between items-center p-6 border-b border-gray-200 sticky top-0 z-10 bg-red-50 shadow-lg">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+            <div className="bg-white rounded-xs shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+                {/* HEADER */}
+                <div className="flex justify-between items-center p-6 border-b border-gray-200 sticky top-0 z-10 bg-red-50 shadow-sm">
                     <div>
                         <h3 className="text-xl md:text-2xl font-extrabold text-gray-800">
                             {isEditMode ? 'تحديث التوقيعات' : 'سحب جديد'}
                         </h3>
                         {isEditMode && formData.transaction_no && (
                             <p className="text-sm text-gray-500 mt-1">
-                                رقم المعاملة: <span className="font-bold text-[#a47d52]">{formData.transaction_no}</span>
+                                رقم المعاملة:{' '}
+                                <span className="font-bold text-[#a47d52]">
+                                    {formData.transaction_no}
+                                </span>
                             </p>
                         )}
                     </div>
                     <button
-                        className="cursor-pointer text-gray-400 hover:text-gray-600 text-2xl font-light hover:rotate-90 transition-transform"
+                        className="cursor-pointer text-gray-400 hover:text-gray-600 text-2xl font-light hover:rotate-90 transition-transform rounded-xs"
                         onClick={handleClose}
                         disabled={loading}
                     >
@@ -1193,9 +938,7 @@ const AddWithdraw = ({
                     </button>
                 </div>
 
-                {/* Form */}
                 <form onSubmit={handleSubmit} className="p-6 space-y-5 bg-white">
-
                     {isEditMode && (
                         <div className="bg-[#a47d52]/5 border border-[#a47d52]/20 rounded-xs p-4 space-y-3">
                             {formData.created_at && (
@@ -1204,7 +947,6 @@ const AddWithdraw = ({
                                     <span className="font-medium text-gray-700">{formatDate(formData.created_at)}</span>
                                 </div>
                             )}
-
                             {formData.updated_at && formData.updated_at !== formData.created_at && (
                                 <div className="flex justify-between items-center text-sm">
                                     <span className="text-gray-600">آخر تحديث:</span>
@@ -1215,15 +957,27 @@ const AddWithdraw = ({
                             <div className="pt-3 border-t border-[#a47d52]/20">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                     <div className="flex gap-2 items-center text-sm">
-                                        <span className="text-gray-600">من حساب:</span>
+                                        <span className="text-gray-600">الى حساب:</span>
                                         <span className="font-medium text-[#a47d52]">
                                             {getAccountName(formData.account_to) || formData.account_to || '-'}
                                         </span>
                                     </div>
                                     <div className="flex gap-2 items-center text-sm">
-                                        <span className="text-gray-600">الى حساب:</span>
+                                        <span className="text-gray-600">طريقة الدفع:</span>
                                         <span className="font-medium text-[#a47d52]">
-                                            {getAccountName(formData.account_from) || formData.account_from || '-'}
+                                            {paymentMeta?.label || formData.payment_method || '-'}
+                                        </span>
+                                    </div>
+                                    <div className="flex gap-2 items-center text-sm">
+                                        <span className="text-gray-600">تاريخ المعاملة:</span>
+                                        <span className="font-medium text-[#a47d52]">
+                                            {formData.transaction_date || '-'}
+                                        </span>
+                                    </div>
+                                    <div className="flex gap-2 items-center text-sm">
+                                        <span className="text-gray-600">الشهر:</span>
+                                        <span className="font-medium text-[#a47d52]" dir="ltr">
+                                            {formData.transaction_month || '-'}
                                         </span>
                                     </div>
                                 </div>
@@ -1258,24 +1012,11 @@ const AddWithdraw = ({
                                 </div>
                             </div>
 
-                            <div className="pt-3 border-t border-[#a47d52]/20">
-                                <div className="flex gap-2 items-center text-sm">
-                                    <span className="text-gray-600">طريقة الدفع:</span>
-                                    <span className="font-medium text-[#a47d52]">
-                                        {paymentMethod === 'banks' ? 'بنوك' :
-                                         paymentMethod === 'cash' ? 'نقدي' :
-                                         formData.payment_method || '-'}
-                                    </span>
-                                </div>
-                            </div>
-
                             {getAmountInWords() && (
                                 <div className="pt-3 border-t border-[#a47d52]/20">
                                     <div className="flex gap-2 items-center text-sm">
                                         <span className="text-gray-600">المبلغ كتابةً:</span>
-                                        <span className="font-medium text-[#a47d52]">
-                                            {getAmountInWords()}
-                                        </span>
+                                        <span className="font-medium text-[#a47d52]">{getAmountInWords()}</span>
                                         <span className="text-sm text-gray-500">فقط لا غير</span>
                                     </div>
                                 </div>
@@ -1285,9 +1026,7 @@ const AddWithdraw = ({
                                 <div className="pt-3 border-t border-[#a47d52]/20">
                                     <div className="flex gap-2 items-center text-sm">
                                         <span className="text-gray-600">البيان:</span>
-                                        <span className="font-medium text-[#a47d52]">
-                                            {formData.statement}
-                                        </span>
+                                        <span className="font-medium text-[#a47d52]">{formData.statement}</span>
                                     </div>
                                 </div>
                             )}
@@ -1296,9 +1035,7 @@ const AddWithdraw = ({
                                 <div className="pt-3 border-t border-[#a47d52]/20">
                                     <div className="flex gap-2 items-center text-sm">
                                         <span className="text-gray-600">الشخص المستلم:</span>
-                                        <span className="font-medium text-[#a47d52]">
-                                            {formData.person_receipt}
-                                        </span>
+                                        <span className="font-medium text-[#a47d52]">{formData.person_receipt}</span>
                                     </div>
                                 </div>
                             )}
@@ -1308,21 +1045,15 @@ const AddWithdraw = ({
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                                         <div className="flex gap-2 items-center text-sm">
                                             <span className="text-gray-600">رقم الشيك:</span>
-                                            <span className="font-medium text-[#a47d52]">
-                                                {formData.check_no || '-'}
-                                            </span>
+                                            <span className="font-medium text-[#a47d52]">{formData.check_no || '-'}</span>
                                         </div>
                                         <div className="flex gap-2 items-center text-sm">
                                             <span className="text-gray-600">بنك الشيك:</span>
-                                            <span className="font-medium text-[#a47d52]">
-                                                {formData.check_bank || '-'}
-                                            </span>
+                                            <span className="font-medium text-[#a47d52]">{formData.check_bank || '-'}</span>
                                         </div>
                                         <div className="flex gap-2 items-center text-sm">
                                             <span className="text-gray-600">تاريخ الشيك:</span>
-                                            <span className="font-medium text-[#a47d52]">
-                                                {formData.check_date || '-'}
-                                            </span>
+                                            <span className="font-medium text-[#a47d52]">{formData.check_date || '-'}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -1333,15 +1064,15 @@ const AddWithdraw = ({
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                         <div className="flex gap-2 items-center text-sm">
                                             <span className="text-gray-600">رقم المستند:</span>
-                                            <span className="font-medium text-[#a47d52]">
-                                                {formData.document_no || '-'}
-                                            </span>
+                                            <span className="font-medium text-[#a47d52]">{formData.document_no || '-'}</span>
                                         </div>
                                         {formData.document && (
                                             <div className="flex gap-2 items-center text-sm">
                                                 <span className="text-gray-600">المستند:</span>
                                                 <span className="font-medium text-[#a47d52]">
-                                                    {typeof formData.document === 'string' ? formData.document : formData.document?.name || 'مرفق'}
+                                                    {typeof formData.document === 'string'
+                                                        ? formData.document
+                                                        : formData.document?.name || 'مرفق'}
                                                 </span>
                                             </div>
                                         )}
@@ -1353,9 +1084,7 @@ const AddWithdraw = ({
                                 <div className="pt-3 border-t border-[#a47d52]/20">
                                     <div className="flex gap-2 items-center text-sm">
                                         <span className="text-gray-600">ملاحظات:</span>
-                                        <span className="font-medium text-[#a47d52]">
-                                            {formData.notes}
-                                        </span>
+                                        <span className="font-medium text-[#a47d52]">{formData.notes}</span>
                                     </div>
                                 </div>
                             )}
@@ -1365,7 +1094,6 @@ const AddWithdraw = ({
                                     <FaSignature className="text-[#a47d52] text-sm" />
                                     <h4 className="text-sm font-bold text-gray-700">التوقيعات</h4>
                                 </div>
-
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                                     <SignatureField
                                         label="توقيع المحاسب"
@@ -1374,9 +1102,7 @@ const AddWithdraw = ({
                                         placeholder="وقّع هنا بالإصبع أو القلم ..."
                                         wrapRef={userSignatureWrapRef}
                                         nextTarget={managerSignatureWrapRef}
-                                        height={350}
                                     />
-
                                     <SignatureField
                                         label="توقيع المدير"
                                         canvasRef={managerSignatureRef}
@@ -1384,9 +1110,7 @@ const AddWithdraw = ({
                                         placeholder="وقّع هنا بالإصبع أو القلم ..."
                                         wrapRef={managerSignatureWrapRef}
                                         nextTarget={secondPersonSignatureWrapRef}
-                                        height={350}
                                     />
-
                                     <SignatureField
                                         label="توقيع الشخص المستلم"
                                         canvasRef={secondPersonSignatureRef}
@@ -1394,7 +1118,6 @@ const AddWithdraw = ({
                                         placeholder="وقّع هنا بالإصبع أو القلم ..."
                                         wrapRef={secondPersonSignatureWrapRef}
                                         nextTarget={submitButtonRef}
-                                        height={350}
                                     />
                                 </div>
                             </div>
@@ -1403,16 +1126,12 @@ const AddWithdraw = ({
 
                     {!isEditMode && (
                         <>
-                            {/* =========================================
-                                ROW 1: DATE + TRANSACTION NO + CURRENCY
-                            ========================================= */}
-                            <div className="flex flex-col md:flex-row md:items-end gap-4">
-                                {/* Transaction Date — with calendar picker */}
-                                <div className="flex-1 space-y-1">
+                            {/* ROW 1: DATE + MONTH + TRANSACTION NO + CURRENCY */}
+                            <div className="flex flex-col md:flex-row md:flex-wrap md:items-end gap-4">
+                                <div className="flex-1 min-w-[140px] space-y-1">
                                     <label className="block text-sm font-semibold text-gray-700">
                                         تاريخ المعاملة
                                     </label>
-
                                     <div className="relative">
                                         <input
                                             ref={transactionDateRef}
@@ -1432,31 +1151,27 @@ const AddWithdraw = ({
                                                 borderRightColor: formData.transaction_date ? '#a47d52' : '#ef4444',
                                                 borderWidth: '2px',
                                                 borderStyle: 'solid',
-                                                boxShadow: formData.transaction_date ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+                                                boxShadow: formData.transaction_date
+                                                    ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+                                                    : '0 0 0 3px rgba(239, 68, 68, 0.08)',
                                             }}
                                             disabled={loading}
                                             autoFocus
                                         />
-
                                         <button
                                             type="button"
                                             tabIndex={-1}
                                             onClick={() => {
                                                 const el = transactionDatePickerRef.current;
                                                 if (!el) return;
-                                                try {
-                                                    el.showPicker?.();
-                                                } catch {
-                                                    el.click();
-                                                }
+                                                try { el.showPicker?.(); } catch { el.click(); }
                                             }}
                                             disabled={loading}
-                                            className="absolute left-2 top-1/2 -translate-y-1/2 flex items-center justify-center w-8 h-8 rounded-lg text-[#a47d52] hover:bg-[#a47d52]/10 transition-colors cursor-pointer"
+                                            className="absolute left-2 top-1/2 -translate-y-1/2 flex items-center justify-center w-8 h-8 rounded-xs text-[#a47d52] hover:bg-[#a47d52]/10 transition-colors cursor-pointer"
                                             aria-label="فتح التقويم"
                                         >
                                             <FaCalendarAlt className="text-base" />
                                         </button>
-
                                         <input
                                             ref={transactionDatePickerRef}
                                             type="date"
@@ -1468,16 +1183,35 @@ const AddWithdraw = ({
                                             className="absolute left-0 top-0 w-0 h-0 opacity-0 pointer-events-none"
                                         />
                                     </div>
-
                                     {errors.transaction_date && (
-                                        <p className="text-red-500 text-sm mt-1">
-                                            {errors.transaction_date}
-                                        </p>
+                                        <p className="text-red-500 text-sm mt-1">{errors.transaction_date}</p>
                                     )}
                                 </div>
 
-                                {/* Transaction Number — REQUIRED */}
-                                <div className="flex-1 space-y-1">
+                                {/* ✅ NEW: auto-derived month field */}
+                                <div className="flex-1 min-w-[120px] space-y-1">
+                                    <label className="block text-sm font-semibold text-gray-700">الشهر</label>
+                                    <input
+                                        type="text"
+                                        value={formData.transaction_month || ''}
+                                        readOnly
+                                        disabled
+                                        dir="ltr"
+                                        className="w-full px-4 py-3 bg-slate-100 rounded-xs text-left cursor-not-allowed text-[#a47d52] font-bold"
+                                        style={{
+                                            borderTopColor: 'transparent',
+                                            borderBottomColor: 'white',
+                                            borderLeftColor: 'transparent',
+                                            borderRightColor: '#a47d52',
+                                            borderWidth: '2px',
+                                            borderStyle: 'solid',
+                                            boxShadow: '0 0 0 3px rgba(164, 125, 82, 0.12)',
+                                        }}
+                                        placeholder="YYYY-MM"
+                                    />
+                                </div>
+
+                                <div className="flex-1 min-w-[140px] space-y-1">
                                     <label className="block text-sm font-semibold text-gray-700">
                                         رقم المعاملة <span className="text-red-500">*</span>
                                     </label>
@@ -1496,29 +1230,24 @@ const AddWithdraw = ({
                                             borderRightColor: getFieldBorderColor(isTransactionNoFilled, errors.transaction_no),
                                             borderWidth: '2px',
                                             borderStyle: 'solid',
-                                            boxShadow: getFieldShadow(isTransactionNoFilled, errors.transaction_no)
+                                            boxShadow: getFieldShadow(isTransactionNoFilled, errors.transaction_no),
                                         }}
                                         placeholder="أدخل رقم المعاملة..."
                                         disabled={loading}
                                     />
                                     {errors.transaction_no && (
-                                        <p className="text-red-500 text-sm mt-1">
-                                            {errors.transaction_no}
-                                        </p>
+                                        <p className="text-red-500 text-sm mt-1">{errors.transaction_no}</p>
                                     )}
                                 </div>
 
-                                {/* Currency Selection — Enter moves to بنوك button */}
-                                <div className="flex-1 space-y-1">
-                                    <label className="block text-sm font-semibold text-gray-700">
-                                        العملة
-                                    </label>
+                                <div className="flex-1 min-w-[140px] space-y-1">
+                                    <label className="block text-sm font-semibold text-gray-700">العملة</label>
                                     <select
                                         ref={currencyRef}
                                         name="currency"
                                         value={formData.currency}
                                         onChange={handleChange}
-                                        onKeyDown={(e) => handleKeyDown(e, bankButtonRef)}
+                                        onKeyDown={(e) => handleKeyDown(e, paymentMethodButtonRefs.current?.[PAYMENT_METHODS[0].value])}
                                         className="w-full px-4 py-3 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right"
                                         style={{
                                             borderTopColor: 'transparent',
@@ -1527,106 +1256,89 @@ const AddWithdraw = ({
                                             borderRightColor: formData.currency ? '#a47d52' : '#ef4444',
                                             borderWidth: '2px',
                                             borderStyle: 'solid',
-                                            boxShadow: formData.currency ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+                                            boxShadow: formData.currency
+                                                ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+                                                : '0 0 0 3px rgba(239, 68, 68, 0.08)',
                                         }}
                                         disabled={loading}
                                     >
-                                        {currencyOptions.map((option) => (
-                                            <option key={option.value} value={option.value}>
-                                                {option.label} ({option.value})
+                                        {currencyOptions.map((o) => (
+                                            <option key={o.value} value={o.value}>
+                                                {o.label} ({o.value})
                                             </option>
                                         ))}
                                     </select>
                                     {errors.currency && (
-                                        <p className="text-red-500 text-sm mt-1">
-                                            {errors.currency}
-                                        </p>
+                                        <p className="text-red-500 text-sm mt-1">{errors.currency}</p>
                                     )}
                                 </div>
                             </div>
 
-                            {/* Payment Method Selection */}
+                            {/* PAYMENT METHOD — 5 options */}
                             <div className="space-y-2">
-                                <label className="block text-sm font-semibold text-slate-700">
-                                    طريقة الدفع
-                                </label>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                                    <button
-                                        ref={bankButtonRef}
-                                        type="button"
-                                        aria-pressed={paymentMethod === 'banks'}
-                                        onClick={() => handlePaymentMethodChange('banks')}
-                                        onKeyDown={(e) => handleKeyDown(e, accountToRef)}
-                                        disabled={loading}
-                                        className={`group relative w-full min-h-[72px] px-4 py-3 sm:px-5 rounded-xs cursor-pointer border-2 transition-all duration-200 flex items-center justify-center gap-3 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#a47d52]/40 ${
-                                            paymentMethod === 'banks'
-                                                ? 'border-[#a47d52] bg-[#a47d52]/5 shadow-md ring-1 ring-[#a47d52]/10'
-                                                : 'border-gray-200 bg-[#f8f7f5] hover:border-[#a47d52]/60 hover:bg-white hover:shadow-md active:scale-[0.99]'
-                                        } ${loading ? 'opacity-60 cursor-not-allowed' : ''}`}>
-                                        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
-                                            paymentMethod === 'banks' ? 'bg-[#a47d52]/10' : 'bg-gray-100 group-hover:bg-[#a47d52]/10'
-                                        }`}>
-                                            <FaUniversity className={`text-lg sm:text-xl transition-colors ${
-                                                paymentMethod === 'banks' ? 'text-[#a47d52]' : 'text-gray-400 group-hover:text-[#a47d52]'
-                                            }`} />
-                                        </span>
-                                        <span className={`font-semibold text-sm sm:text-base ${
-                                            paymentMethod === 'banks' ? 'text-[#a47d52]' : 'text-gray-700'
-                                        }`}>
-                                            بنوك
-                                        </span>
-                                        {paymentMethod === 'banks' && (
-                                            <span className="mr-auto flex h-6 w-6 items-center justify-center rounded-full bg-[#a47d52] text-white shadow-sm">
-                                                <FaCheck className="text-xs" />
-                                            </span>
-                                        )}
-                                    </button>
-
-                                    <button
-                                        ref={cashButtonRef}
-                                        type="button"
-                                        aria-pressed={paymentMethod === 'cash'}
-                                        onClick={() => handlePaymentMethodChange('cash')}
-                                        onKeyDown={(e) => handleKeyDown(e, accountToRef)}
-                                        disabled={loading}
-                                        className={`group relative w-full min-h-[72px] px-4 py-3 sm:px-5 rounded-xs cursor-pointer border-2 transition-all duration-200 flex items-center justify-center gap-3 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#a47d52]/40 ${
-                                            paymentMethod === 'cash'
-                                                ? 'border-[#a47d52] bg-[#a47d52]/5 shadow-md ring-1 ring-[#a47d52]/10'
-                                                : 'border-gray-200 bg-[#f8f7f5] hover:border-[#a47d52]/60 hover:bg-white hover:shadow-md active:scale-[0.99]'
-                                        } ${loading ? 'opacity-60 cursor-not-allowed' : ''}`}>
-                                        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
-                                            paymentMethod === 'cash' ? 'bg-[#a47d52]/10' : 'bg-gray-100 group-hover:bg-[#a47d52]/10'
-                                        }`}>
-                                            <FaMoneyBillWave className={`text-lg sm:text-xl transition-colors ${
-                                                paymentMethod === 'cash' ? 'text-[#a47d52]' : 'text-gray-400 group-hover:text-[#a47d52]'
-                                            }`} />
-                                        </span>
-                                        <span className={`font-semibold text-sm sm:text-base ${
-                                            paymentMethod === 'cash' ? 'text-[#a47d52]' : 'text-gray-700'
-                                        }`}>
-                                            نقدي
-                                        </span>
-                                        {paymentMethod === 'cash' && (
-                                            <span className="mr-auto flex h-6 w-6 items-center justify-center rounded-full bg-[#a47d52] text-white shadow-sm">
-                                                <FaCheck className="text-xs" />
-                                            </span>
-                                        )}
-                                    </button>
+                                <label className="block text-sm font-semibold text-slate-700">طريقة الدفع</label>
+                                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                                    {PAYMENT_METHODS.map((method, idx) => {
+                                        const Icon = method.icon;
+                                        const active = paymentMethod === method.value;
+                                        const isLast = idx === PAYMENT_METHODS.length - 1;
+                                        const nextRef = isLast
+                                            ? accountToRef
+                                            : paymentMethodButtonRefs.current?.[PAYMENT_METHODS[idx + 1].value];
+                                        return (
+                                            <button
+                                                key={method.value}
+                                                ref={(el) => { paymentMethodButtonRefs.current[method.value] = el; }}
+                                                type="button"
+                                                aria-pressed={active}
+                                                onClick={() => handlePaymentMethodChange(method.value)}
+                                                onKeyDown={(e) => handleKeyDown(e, nextRef)}
+                                                disabled={loading}
+                                                className={`group relative w-full min-h-[86px] px-3 py-3 rounded-xs cursor-pointer border-2 transition-all duration-200 flex flex-col items-center justify-center gap-2 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#a47d52]/40 ${
+                                                    active
+                                                        ? 'border-[#a47d52] bg-[#a47d52]/5 shadow-md ring-1 ring-[#a47d52]/10'
+                                                        : 'border-gray-200 bg-[#f8f7f5] hover:border-[#a47d52]/60 hover:bg-white hover:shadow-md active:scale-[0.99]'
+                                                } ${loading ? 'opacity-60 cursor-not-allowed' : ''}`}
+                                            >
+                                                <span
+                                                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xs transition-all duration-200 ${
+                                                        active ? 'bg-[#a47d52]/10' : 'bg-gray-100 group-hover:bg-[#a47d52]/10'
+                                                    }`}
+                                                >
+                                                    <Icon
+                                                        className={`text-lg sm:text-xl transition-colors ${
+                                                            active
+                                                                ? 'text-[#a47d52]'
+                                                                : 'text-gray-400 group-hover:text-[#a47d52]'
+                                                        }`}
+                                                    />
+                                                </span>
+                                                <span
+                                                    className={`font-semibold text-xs sm:text-sm text-center leading-tight ${
+                                                        active ? 'text-[#a47d52]' : 'text-gray-700'
+                                                    }`}
+                                                >
+                                                    {method.label}
+                                                </span>
+                                                {active && (
+                                                    <span className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-xs bg-[#a47d52] text-white shadow-sm">
+                                                        <FaCheck className="text-[10px]" />
+                                                    </span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
                                 </div>
-
                                 {errors.payment_method && (
                                     <p className="text-red-500 text-sm mt-1">{errors.payment_method}</p>
                                 )}
                             </div>
 
-                            {/* Source of Funds (Bank or Cashbox) + Account To */}
+                            {/* SOURCE / DESTINATION */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {paymentMethod === 'banks' ? (
+                                {showBank ? (
                                     <div className="space-y-1.5">
-                                        <label className="block text-sm font-semibold text-slate-700">
-                                            البنك
-                                        </label>
+                                        <label className="block text-sm font-semibold text-slate-700">البنك</label>
                                         <select
                                             ref={bankRef}
                                             name="bank"
@@ -1641,26 +1353,20 @@ const AddWithdraw = ({
                                                 borderRightColor: getFieldBorderColor(!!formData.bank, errors.bank),
                                                 borderWidth: '2px',
                                                 borderStyle: 'solid',
-                                                boxShadow: getFieldShadow(!!formData.bank, errors.bank)
+                                                boxShadow: getFieldShadow(!!formData.bank, errors.bank),
                                             }}
                                             disabled={loading}
                                         >
                                             <option value="">اختر البنك...</option>
-                                            {banks.map((bank) => (
-                                                <option key={bank.id} value={bank.id}>
-                                                    {bank.name}
-                                                </option>
+                                            {banks.map((b) => (
+                                                <option key={b.id} value={b.id}>{b.name}</option>
                                             ))}
                                         </select>
-                                        {errors.bank && (
-                                            <p className="text-red-500 text-sm mt-1">{errors.bank}</p>
-                                        )}
+                                        {errors.bank && <p className="text-red-500 text-sm mt-1">{errors.bank}</p>}
                                     </div>
-                                ) : paymentMethod === 'cash' ? (
+                                ) : showCashbox ? (
                                     <div className="space-y-1.5">
-                                        <label className="block text-sm font-semibold text-slate-700">
-                                            الخزينة النقدية
-                                        </label>
+                                        <label className="block text-sm font-semibold text-slate-700">الخزينة النقدية</label>
                                         <select
                                             ref={cashboxRef}
                                             name="cashbox"
@@ -1675,37 +1381,28 @@ const AddWithdraw = ({
                                                 borderRightColor: getFieldBorderColor(!!formData.cashbox, errors.cashbox),
                                                 borderWidth: '2px',
                                                 borderStyle: 'solid',
-                                                boxShadow: getFieldShadow(!!formData.cashbox, errors.cashbox)
+                                                boxShadow: getFieldShadow(!!formData.cashbox, errors.cashbox),
                                             }}
                                             disabled={loading}
                                         >
                                             <option value="">اختر الخزينة...</option>
-                                            {cashboxes.map((cashbox) => (
-                                                <option key={cashbox.id} value={cashbox.id}>
-                                                    {cashbox.name}
-                                                </option>
+                                            {cashboxes.map((c) => (
+                                                <option key={c.id} value={c.id}>{c.name}</option>
                                             ))}
                                         </select>
-                                        {errors.cashbox && (
-                                            <p className="text-red-500 text-sm mt-1">{errors.cashbox}</p>
-                                        )}
+                                        {errors.cashbox && <p className="text-red-500 text-sm mt-1">{errors.cashbox}</p>}
                                     </div>
                                 ) : (
                                     <div className="space-y-1.5">
-                                        <label className="block text-sm font-semibold text-slate-700">
-                                            الى حساب - البنك / الخزينة
-                                        </label>
+                                        <label className="block text-sm font-semibold text-slate-700">المصدر - البنك / الخزينة</label>
                                         <div className="w-full px-4 py-3 bg-slate-100 rounded-xs border border-dashed border-slate-300 text-slate-500 text-right">
                                             اختر طريقة الدفع أولاً
                                         </div>
                                     </div>
                                 )}
 
-                                {/* Account To */}
                                 <div className="space-y-1.5">
-                                    <label className="block text-sm font-semibold text-slate-700">
-                                        الى حساب
-                                    </label>
+                                    <label className="block text-sm font-semibold text-slate-700">الى حساب</label>
                                     <select
                                         ref={accountToRef}
                                         name="account_to"
@@ -1720,26 +1417,23 @@ const AddWithdraw = ({
                                             borderRightColor: getFieldBorderColor(isAccountToFilled, errors.account_to),
                                             borderWidth: '2px',
                                             borderStyle: 'solid',
-                                            boxShadow: getFieldShadow(isAccountToFilled, errors.account_to)
+                                            boxShadow: getFieldShadow(isAccountToFilled, errors.account_to),
                                         }}
                                         disabled={loading}
                                     >
                                         <option value="">اختر الحساب...</option>
-                                        {accounts.map((account) => (
-                                            <option key={account.id} value={account.id}>
-                                                {account.name} {account.category_name ? `- ${account.category_name}` : ''}
+                                        {accounts.map((a) => (
+                                            <option key={a.id} value={a.id}>
+                                                {a.name} {a.category_name ? `- ${a.category_name}` : ''}
                                             </option>
                                         ))}
                                     </select>
-                                    {errors.account_to && (
-                                        <p className="text-red-500 text-sm mt-1">{errors.account_to}</p>
-                                    )}
+                                    {errors.account_to && <p className="text-red-500 text-sm mt-1">{errors.account_to}</p>}
                                 </div>
                             </div>
 
-                            {/* SUBTOTAL / VAT / AMOUNT */}
+                            {/* AMOUNTS */}
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                {/* Subtotal (REQUIRED) */}
                                 <div className="space-y-1">
                                     <label className="block text-sm font-semibold text-gray-700">
                                         المبلغ قبل الضريبة <span className="text-red-500">*</span>
@@ -1759,23 +1453,18 @@ const AddWithdraw = ({
                                             borderRightColor: getFieldBorderColor(isSubtotalFilled, errors.subtotal),
                                             borderWidth: '2px',
                                             borderStyle: 'solid',
-                                            boxShadow: getFieldShadow(isSubtotalFilled, errors.subtotal)
+                                            boxShadow: getFieldShadow(isSubtotalFilled, errors.subtotal),
                                         }}
                                         placeholder="أدخل المبلغ..."
                                         step="0.01"
                                         min="0.01"
                                         disabled={loading}
                                     />
-                                    {errors.subtotal && (
-                                        <p className="text-red-500 text-sm mt-1">{errors.subtotal}</p>
-                                    )}
+                                    {errors.subtotal && <p className="text-red-500 text-sm mt-1">{errors.subtotal}</p>}
                                 </div>
 
-                                {/* VAT (optional) */}
                                 <div className="space-y-1">
-                                    <label className="block text-sm font-semibold text-gray-700">
-                                        الضريبة (VAT)
-                                    </label>
+                                    <label className="block text-sm font-semibold text-gray-700">الضريبة (VAT)</label>
                                     <input
                                         ref={vatRef}
                                         type="text"
@@ -1788,16 +1477,12 @@ const AddWithdraw = ({
                                             borderTopColor: 'transparent',
                                             borderBottomColor: 'white',
                                             borderLeftColor: 'transparent',
-                                            borderRightColor:
-                                                formData.vat !== ''
-                                                    ? '#a47d52'
-                                                    : '#ef4444',
+                                            borderRightColor: formData.vat !== '' ? '#a47d52' : '#ef4444',
                                             borderWidth: '2px',
                                             borderStyle: 'solid',
-                                            boxShadow:
-                                                formData.vat !== ''
-                                                    ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
-                                                    : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+                                            boxShadow: formData.vat !== ''
+                                                ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+                                                : '0 0 0 3px rgba(239, 68, 68, 0.08)',
                                         }}
                                         placeholder="0.00"
                                         step="0.01"
@@ -1806,7 +1491,6 @@ const AddWithdraw = ({
                                     />
                                 </div>
 
-                                {/* Amount (auto-calculated) */}
                                 <div className="space-y-1">
                                     <label className="block text-sm font-semibold text-gray-700">
                                         الإجمالي (محسوب تلقائياً)
@@ -1826,24 +1510,22 @@ const AddWithdraw = ({
                                             borderRightColor: '#a47d52',
                                             borderWidth: '2px',
                                             borderStyle: 'solid',
-                                            boxShadow: '0 0 0 3px rgba(164, 125, 82, 0.12)'
+                                            boxShadow: '0 0 0 3px rgba(164, 125, 82, 0.12)',
                                         }}
                                         placeholder="0.00"
                                     />
                                 </div>
                             </div>
 
-                            {/* Amount in words */}
                             {getAmountInWords() && (
                                 <div className="p-3 bg-[#a47d52]/5 border border-[#a47d52]/20 rounded-xs text-right">
                                     <span className="text-sm font-medium text-gray-700">المبلغ كتابةً: </span>
-                                    <span className="text-sm font-bold text-[#a47d52]">{getAmountInWords()}</span>
-                                    <span> </span>
+                                    <span className="text-sm font-bold text-[#a47d52]">{getAmountInWords()}</span>{' '}
                                     <span>فقط لا غير</span>
                                 </div>
                             )}
 
-                            {/* Statement — REQUIRED */}
+                            {/* STATEMENT */}
                             <div className="w-full space-y-1">
                                 <label className="block text-sm font-semibold text-gray-700">
                                     البيان <span className="text-red-500">*</span>
@@ -1863,21 +1545,17 @@ const AddWithdraw = ({
                                         borderRightColor: getFieldBorderColor(isStatementFilled, errors.statement),
                                         borderWidth: '2px',
                                         borderStyle: 'solid',
-                                        boxShadow: getFieldShadow(isStatementFilled, errors.statement)
+                                        boxShadow: getFieldShadow(isStatementFilled, errors.statement),
                                     }}
                                     placeholder="وصف المعاملة..."
                                     disabled={loading}
                                 />
-                                {errors.statement && (
-                                    <p className="text-red-500 text-sm mt-1">{errors.statement}</p>
-                                )}
+                                {errors.statement && <p className="text-red-500 text-sm mt-1">{errors.statement}</p>}
                             </div>
 
-                            {/* Person Receipt — Enter here jumps to Notes */}
+                            {/* PERSON RECEIPT */}
                             <div className="space-y-1">
-                                <label className="block text-sm font-semibold text-gray-700">
-                                    الشخص المستلم
-                                </label>
+                                <label className="block text-sm font-semibold text-gray-700">الشخص المستلم</label>
                                 <input
                                     ref={personReceiptRef}
                                     type="text"
@@ -1893,78 +1571,39 @@ const AddWithdraw = ({
                                         borderRightColor: getFieldBorderColor(isPersonReceiptFilled, errors.person_receipt),
                                         borderWidth: '2px',
                                         borderStyle: 'solid',
-                                        boxShadow: getFieldShadow(isPersonReceiptFilled, errors.person_receipt)
+                                        boxShadow: getFieldShadow(isPersonReceiptFilled, errors.person_receipt),
                                     }}
                                     placeholder="اسم الشخص المستلم..."
                                     disabled={loading}
                                 />
                             </div>
 
-                            {/* Person Deliver - hidden */}
-                            <div className="space-y-1 hidden">
-                                <label className="block text-sm font-semibold text-gray-700">
-                                    الشخص المسلم
-                                </label>
-                                <input
-                                    ref={personDeliverRef}
-                                    type="text"
-                                    name="person_deliver"
-                                    value={formData.person_deliver}
-                                    onChange={handleChange}
-                                    onKeyDown={(e) => handleKeyDown(e, notesRef)}
-                                    className="w-full px-4 py-3 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right"
-                                    style={{
-                                        borderTopColor: 'transparent',
-                                        borderBottomColor: 'white',
-                                        borderLeftColor: 'transparent',
-                                        borderRightColor: formData.person_deliver ? '#a47d52' : '#ef4444',
-                                        borderWidth: '2px',
-                                        borderStyle: 'solid',
-                                        boxShadow: formData.person_deliver ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
-                                    }}
-                                    placeholder="اسم الشخص المسلم..."
-                                    disabled={loading}
-                                />
-                            </div>
-
-                            {/* Check Section */}
+                            {/* CHECK */}
                             <div className="space-y-3 pt-2 border-t border-gray-200">
                                 <div className="flex items-center gap-3">
                                     <input
                                         ref={checkToggleRef}
                                         type="checkbox"
                                         name="has_check"
-                                        checked={formData.has_check}
+                                        checked={formData.has_check || isCheque}
                                         onChange={handleChange}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                                e.preventDefault();
-                                                setFormData((prev) => ({
-                                                    ...prev,
-                                                    has_check: !prev.has_check
-                                                }));
-                                                setTimeout(() => {
-                                                    if (!formData.has_check) {
-                                                        focusAndOpen(checkNoRef);
-                                                    } else {
-                                                        focusAndOpen(documentToggleRef);
-                                                    }
-                                                }, 0);
-                                            }
-                                        }}
-                                        className="w-5 h-5 rounded border-gray-300 text-[#a47d52] focus:ring-[#a47d52]"
+                                        disabled={loading || isCheque}
+                                        className="w-5 h-5 rounded-xs border-gray-300 text-[#a47d52] focus:ring-[#a47d52] disabled:cursor-not-allowed"
                                     />
                                     <label className="text-sm font-semibold text-gray-700">
                                         يوجد شيك ؟
+                                        {isCheque && (
+                                            <span className="ml-2 text-xs text-[#a47d52] font-normal">
+                                                (مطلوب لطريقة الدفع بالشيك)
+                                            </span>
+                                        )}
                                     </label>
                                 </div>
 
-                                {formData.has_check && (
+                                {(formData.has_check || isCheque) && (
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pr-6 border-r-2 border-[#a47d52]/30 pl-2">
                                         <div className="space-y-1">
-                                            <label className="block text-sm font-medium text-gray-600">
-                                                رقم الشيك
-                                            </label>
+                                            <label className="block text-sm font-medium text-gray-600">رقم الشيك</label>
                                             <input
                                                 ref={checkNoRef}
                                                 type="text"
@@ -1980,16 +1619,17 @@ const AddWithdraw = ({
                                                     borderRightColor: formData.check_no ? '#a47d52' : '#ef4444',
                                                     borderWidth: '2px',
                                                     borderStyle: 'solid',
-                                                    boxShadow: formData.check_no ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+                                                    boxShadow: formData.check_no
+                                                        ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+                                                        : '0 0 0 3px rgba(239, 68, 68, 0.08)',
                                                 }}
                                                 placeholder="رقم الشيك..."
                                                 disabled={loading}
                                             />
+                                            {errors.check_no && <p className="text-red-500 text-xs">{errors.check_no}</p>}
                                         </div>
                                         <div className="space-y-1">
-                                            <label className="block text-sm font-medium text-gray-600">
-                                                بنك الشيك
-                                            </label>
+                                            <label className="block text-sm font-medium text-gray-600">بنك الشيك</label>
                                             <select
                                                 ref={checkBankRef}
                                                 name="check_bank"
@@ -2004,25 +1644,19 @@ const AddWithdraw = ({
                                                     borderRightColor: getFieldBorderColor(!!formData.check_bank, errors.check_bank),
                                                     borderWidth: '2px',
                                                     borderStyle: 'solid',
-                                                    boxShadow: getFieldShadow(!!formData.check_bank, errors.check_bank)
+                                                    boxShadow: getFieldShadow(!!formData.check_bank, errors.check_bank),
                                                 }}
                                                 disabled={loading}
                                             >
                                                 <option value="">اختر البنك...</option>
-                                                {banks.map((bank) => (
-                                                    <option key={bank.id} value={bank.id}>
-                                                        {bank.name}
-                                                    </option>
+                                                {banks.map((b) => (
+                                                    <option key={b.id} value={b.id}>{b.name}</option>
                                                 ))}
                                             </select>
-                                            {errors.check_bank && (
-                                                <p className="text-red-500 text-sm mt-1">{errors.check_bank}</p>
-                                            )}
+                                            {errors.check_bank && <p className="text-red-500 text-xs">{errors.check_bank}</p>}
                                         </div>
                                         <div className="space-y-1">
-                                            <label className="block text-sm font-medium text-gray-600">
-                                                تاريخ الشيك
-                                            </label>
+                                            <label className="block text-sm font-medium text-gray-600">تاريخ الشيك</label>
                                             <input
                                                 ref={checkDateRef}
                                                 type="date"
@@ -2038,16 +1672,19 @@ const AddWithdraw = ({
                                                     borderRightColor: formData.check_date ? '#a47d52' : '#ef4444',
                                                     borderWidth: '2px',
                                                     borderStyle: 'solid',
-                                                    boxShadow: formData.check_date ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+                                                    boxShadow: formData.check_date
+                                                        ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+                                                        : '0 0 0 3px rgba(239, 68, 68, 0.08)',
                                                 }}
                                                 disabled={loading}
                                             />
+                                            {errors.check_date && <p className="text-red-500 text-xs">{errors.check_date}</p>}
                                         </div>
                                     </div>
                                 )}
                             </div>
 
-                            {/* Document Section */}
+                            {/* DOCUMENT */}
                             <div className="space-y-3 pt-2 border-t border-gray-200">
                                 <div className="flex items-center gap-3">
                                     <input
@@ -2056,35 +1693,16 @@ const AddWithdraw = ({
                                         name="has_document"
                                         checked={formData.has_document}
                                         onChange={handleChange}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                                e.preventDefault();
-                                                setFormData((prev) => ({
-                                                    ...prev,
-                                                    has_document: !prev.has_document
-                                                }));
-                                                setTimeout(() => {
-                                                    if (!formData.has_document) {
-                                                        focusAndOpen(documentNoRef);
-                                                    } else {
-                                                        focusAndOpen(notesRef);
-                                                    }
-                                                }, 0);
-                                            }
-                                        }}
-                                        className="w-5 h-5 rounded border-gray-300 text-[#a47d52] focus:ring-[#a47d52]"
+                                        disabled={loading}
+                                        className="w-5 h-5 rounded-xs border-gray-300 text-[#a47d52] focus:ring-[#a47d52]"
                                     />
-                                    <label className="text-sm font-semibold text-gray-700">
-                                        يوجد مستند ؟
-                                    </label>
+                                    <label className="text-sm font-semibold text-gray-700">يوجد مستند ؟</label>
                                 </div>
 
                                 {formData.has_document && (
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pr-6 border-r-2 border-[#a47d52]/30 pl-2">
                                         <div className="space-y-1">
-                                            <label className="block text-sm font-medium text-gray-600">
-                                                رقم المستند
-                                            </label>
+                                            <label className="block text-sm font-medium text-gray-600">رقم المستند</label>
                                             <input
                                                 ref={documentNoRef}
                                                 type="text"
@@ -2100,16 +1718,16 @@ const AddWithdraw = ({
                                                     borderRightColor: formData.document_no ? '#a47d52' : '#ef4444',
                                                     borderWidth: '2px',
                                                     borderStyle: 'solid',
-                                                    boxShadow: formData.document_no ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+                                                    boxShadow: formData.document_no
+                                                        ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+                                                        : '0 0 0 3px rgba(239, 68, 68, 0.08)',
                                                 }}
                                                 placeholder="رقم المستند..."
                                                 disabled={loading}
                                             />
                                         </div>
                                         <div className="space-y-1">
-                                            <label className="block text-sm font-medium text-gray-600">
-                                                تحميل المستند
-                                            </label>
+                                            <label className="block text-sm font-medium text-gray-600">تحميل المستند</label>
                                             <div className="relative">
                                                 <input
                                                     ref={documentFileRef}
@@ -2121,7 +1739,8 @@ const AddWithdraw = ({
                                                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                                                     disabled={loading}
                                                 />
-                                                <div className="w-full px-4 py-2 bg-white rounded-xs shadow-sm flex items-center justify-between text-right"
+                                                <div
+                                                    className="w-full px-4 py-2 bg-white rounded-xs shadow-sm flex items-center justify-between text-right"
                                                     style={{
                                                         borderTopColor: 'transparent',
                                                         borderBottomColor: 'white',
@@ -2129,13 +1748,17 @@ const AddWithdraw = ({
                                                         borderRightColor: formData.document ? '#a47d52' : '#ef4444',
                                                         borderWidth: '2px',
                                                         borderStyle: 'solid',
-                                                        boxShadow: formData.document ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+                                                        boxShadow: formData.document
+                                                            ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+                                                            : '0 0 0 3px rgba(239, 68, 68, 0.08)',
                                                     }}
                                                 >
                                                     <span className={`text-sm ${formData.document ? 'text-[#a47d52]' : 'text-red-400'}`}>
-                                                        {formData.document ? formData.document.name : 'اختر ملف...'}
+                                                        {formData.document
+                                                            ? formData.document.name
+                                                            : 'اختر ملف...'}
                                                     </span>
-                                                    <FaUpload className={`${formData.document ? 'text-[#a47d52]' : 'text-red-400'}`} />
+                                                    <FaUpload className={formData.document ? 'text-[#a47d52]' : 'text-red-400'} />
                                                 </div>
                                             </div>
                                         </div>
@@ -2143,11 +1766,9 @@ const AddWithdraw = ({
                                 )}
                             </div>
 
-                            {/* Notes — Enter goes to Save button in add mode */}
+                            {/* NOTES */}
                             <div className="space-y-1">
-                                <label className="block text-sm font-semibold text-gray-700">
-                                    ملاحظات
-                                </label>
+                                <label className="block text-sm font-semibold text-gray-700">ملاحظات</label>
                                 <textarea
                                     ref={notesRef}
                                     name="notes"
@@ -2163,18 +1784,18 @@ const AddWithdraw = ({
                                         borderRightColor: formData.notes ? '#a47d52' : '#ef4444',
                                         borderWidth: '2px',
                                         borderStyle: 'solid',
-                                        boxShadow: formData.notes ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+                                        boxShadow: formData.notes
+                                            ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+                                            : '0 0 0 3px rgba(239, 68, 68, 0.08)',
                                     }}
                                     placeholder="ملاحظات إضافية..."
                                     disabled={loading}
                                 />
                             </div>
-
-                            {/* Signatures section HIDDEN in add mode */}
                         </>
                     )}
 
-                    {/* Buttons */}
+                    {/* BUTTONS */}
                     <div className="flex flex-col-reverse sm:flex-row gap-3 pt-5 border-t border-slate-200 sticky bottom-0 bg-white/95 backdrop-blur-sm">
                         {isEditMode ? (
                             <button
@@ -2237,9 +1858,6 @@ const AddWithdraw = ({
 
 export default AddWithdraw;
 
-
-
-
 // import React, { useState, useEffect, useRef } from 'react';
 // import { toast } from 'react-toastify';
 // import {
@@ -2250,21 +1868,34 @@ export default AddWithdraw;
 //     FaUpload,
 //     FaSignature,
 //     FaEraser,
-//     FaCalendarAlt
+//     FaCalendarAlt,
+//     FaCreditCard,
+//     FaWallet,
+//     FaMoneyCheckAlt,
 // } from 'react-icons/fa';
-// import { MdClose } from 'react-icons/md';
 // import SignatureCanvas from 'react-signature-canvas';
 // import { formatAmountInWords } from '../../../utils/numberToArabic';
 
 // const BASE = import.meta.env.VITE_DJANGO_BASE_URL;
 
 // // =============================================================
-// // DATE FORMATTING HELPERS  (same as AddDeposit.jsx)
+// // PAYMENT METHODS — mirrors backend PAYMENT_METHOD_CHOICES
 // // =============================================================
-// const MONTH_ABBR = [
-//     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-//     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+// const PAYMENT_METHODS = [
+//     { value: 'bank_transfer', label: 'تحويل بنكي', icon: FaUniversity,     requires: 'bank' },
+//     { value: 'cash',          label: 'نقدي',       icon: FaMoneyBillWave,  requires: 'cashbox' },
+//     { value: 'card',          label: 'بطاقة',      icon: FaCreditCard,     requires: 'bank' },
+//     { value: 'wallet',        label: 'محفظة',      icon: FaWallet,         requires: 'bank' },
+//     { value: 'cheque',        label: 'شيك',        icon: FaMoneyCheckAlt,  requires: 'bank' },
 // ];
+
+// const getPaymentMethodMeta = (v) =>
+//     PAYMENT_METHODS.find((m) => m.value === v) || null;
+
+// // =============================================================
+// // DATE HELPERS
+// // =============================================================
+// const MONTH_ABBR = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 // const toDisplayDate = (value) => {
 //     if (!value) return '';
@@ -2292,20 +1923,17 @@ export default AddWithdraw;
 //     const day = match[1].padStart(2, '0');
 //     const monName = match[2].slice(0, 3).toLowerCase();
 //     const year = match[3].length === 2 ? `20${match[3]}` : match[3];
-//     const monIndex = MONTH_ABBR.findIndex(
-//         (m) => m.toLowerCase() === monName
-//     );
+//     const monIndex = MONTH_ABBR.findIndex((m) => m.toLowerCase() === monName);
 //     if (monIndex === -1) return '';
 //     const month = String(monIndex + 1).padStart(2, '0');
 //     return `${year}-${month}-${day}`;
 // };
 
 // // =============================================================
-// // ARABIC ERROR MESSAGE TRANSLATOR
+// // ERROR TRANSLATOR
 // // =============================================================
 // const translateBackendError = (key, value) => {
 //     if (value === undefined || value === null || value === '') return '';
-
 //     const v = String(value);
 
 //     if (v.includes('Ensure this value is greater than or equal to')) {
@@ -2320,29 +1948,21 @@ export default AddWithdraw;
 //         v.includes('This field may not be null') ||
 //         v.includes('This field may not be blank') ||
 //         v.includes('This field is required')
-//     ) {
-//         return 'هذا الحقل مطلوب';
-//     }
+//     ) return 'هذا الحقل مطلوب';
 //     if (
 //         v.includes('A valid number is required') ||
 //         v.includes('A valid integer is required')
-//     ) {
-//         return 'يرجى إدخال رقم صحيح';
-//     }
+//     ) return 'يرجى إدخال رقم صحيح';
 //     if (
 //         v.includes('Invalid date') ||
 //         v.includes('Date has wrong format') ||
 //         v.includes('Expected a date but got')
-//     ) {
-//         return 'صيغة التاريخ غير صحيحة';
-//     }
+//     ) return 'صيغة التاريخ غير صحيحة';
 //     if (
 //         v.includes('Enter a valid') ||
 //         v.includes('is not a valid') ||
 //         v.includes('Invalid pk')
-//     ) {
-//         return 'القيمة المدخلة غير صحيحة';
-//     }
+//     ) return 'القيمة المدخلة غير صحيحة';
 
 //     const keyLabels = {
 //         vat: 'الضريبة (VAT)',
@@ -2355,6 +1975,7 @@ export default AddWithdraw;
 //         statement: 'البيان',
 //         transaction_no: 'رقم المعاملة',
 //         transaction_date: 'تاريخ المعاملة',
+//         transaction_type: 'نوع المعاملة',
 //         currency: 'العملة',
 //         check_no: 'رقم الشيك',
 //         check_bank: 'بنك الشيك',
@@ -2365,29 +1986,15 @@ export default AddWithdraw;
 //         document_no: 'رقم المستند',
 //         document: 'المستند',
 //         payment_method: 'طريقة الدفع',
-//         type: 'نوع المعاملة'
 //     };
-
-//     const label = keyLabels[key] || key;
-//     return `${label}: ${v}`;
+//     return `${keyLabels[key] || key}: ${v}`;
 // };
 
-// // =============================================================
-// // DETECT DUPLICATE TRANSACTION NO
-// // =============================================================
 // const isDuplicateTransactionNoError = (errorData) => {
 //     if (!errorData || typeof errorData !== 'object') return false;
-
-//     const candidateKeys = [
-//         'transaction_no',
-//         'transaction_number',
-//         'transactionNo'
-//     ];
-
-//     for (const k of candidateKeys) {
+//     for (const k of ['transaction_no', 'transaction_number', 'transactionNo']) {
 //         const val = errorData[k];
 //         if (!val) continue;
-
 //         const arr = Array.isArray(val) ? val : [val];
 //         for (const msg of arr) {
 //             const s = String(msg).toLowerCase();
@@ -2397,12 +2004,9 @@ export default AddWithdraw;
 //                 s.includes('must be unique') ||
 //                 s.includes('duplicate') ||
 //                 s.includes('already been used')
-//             ) {
-//                 return true;
-//             }
+//             ) return true;
 //         }
 //     }
-
 //     return false;
 // };
 
@@ -2411,9 +2015,8 @@ export default AddWithdraw;
 //     transactionData,
 //     onSuccess,
 //     initialData,
-//     isEditMode: initialEditMode
+//     isEditMode: initialEditMode,
 // }) => {
-
 //     const [isEditMode, setIsEditMode] = useState(initialEditMode || false);
 //     const [transactionId, setTransactionId] = useState(initialData?.id || null);
 
@@ -2428,14 +2031,12 @@ export default AddWithdraw;
 //     // =========================================================
 //     // REFS
 //     // =========================================================
-//     const accountFromRef = useRef(null);
 //     const accountToRef = useRef(null);
 //     const subtotalRef = useRef(null);
 //     const vatRef = useRef(null);
 //     const amountRef = useRef(null);
 //     const statementRef = useRef(null);
 //     const personReceiptRef = useRef(null);
-//     const personDeliverRef = useRef(null);
 //     const notesRef = useRef(null);
 //     const documentNoRef = useRef(null);
 //     const documentFileRef = useRef(null);
@@ -2446,27 +2047,27 @@ export default AddWithdraw;
 //     const transactionNoRef = useRef(null);
 //     const transactionDateRef = useRef(null);
 //     const transactionDatePickerRef = useRef(null);
-//     const bankButtonRef = useRef(null);
-//     const cashButtonRef = useRef(null);
+//     const paymentMethodButtonRefs = useRef({});
 //     const bankRef = useRef(null);
 //     const cashboxRef = useRef(null);
 //     const checkToggleRef = useRef(null);
 //     const documentToggleRef = useRef(null);
 //     const submitButtonRef = useRef(null);
 
-//     // 👇 Signature canvas refs
 //     const userSignatureRef = useRef(null);
 //     const managerSignatureRef = useRef(null);
 //     const secondPersonSignatureRef = useRef(null);
 
-//     // 👇 Wrapper refs (focusable containers around signature canvases)
 //     const userSignatureWrapRef = useRef(null);
 //     const managerSignatureWrapRef = useRef(null);
 //     const secondPersonSignatureWrapRef = useRef(null);
 
+//     // =========================================================
+//     // DEFAULT FORM DATA
+//     // =========================================================
 //     const defaultFormData = {
 //         transaction_date: toDisplayDate(new Date()),
-//         type: 'withdraw',
+//         transaction_type: 'withdraw',
 //         subtotal: '',
 //         vat: '0.00',
 //         amount: '0.00',
@@ -2490,7 +2091,6 @@ export default AddWithdraw;
 //         amount_to_arabic: '',
 //         amount_to_english: '',
 //         transaction_no: '',
-//         transaction_user: null,
 //         user_signature: '',
 //         manager_signature: '',
 //         second_person_signature: '',
@@ -2507,196 +2107,161 @@ export default AddWithdraw;
 //         { value: 'SAR', label: 'ريال سعودي' },
 //     ];
 
-//     // ===== FIELD STATUS =====
-//     const isAccountToFilled = formData.account_to && formData.account_to !== '';
-//     const isSubtotalFilled =
-//         formData.subtotal && parseFloat(formData.subtotal) > 0;
-//     const isAmountFilled = formData.amount && parseFloat(formData.amount) > 0;
-//     const isStatementFilled =
-//         formData.statement && formData.statement.trim() !== '';
-//     const isPersonReceiptFilled =
-//         formData.person_receipt && formData.person_receipt.trim() !== '';
-//     const isTransactionNoFilled =
-//         formData.transaction_no && formData.transaction_no.trim() !== '';
-//     const isUserSignatureFilled =
-//         formData.user_signature && formData.user_signature.trim() !== '';
-//     const isManagerSignatureFilled =
-//         formData.manager_signature && formData.manager_signature.trim() !== '';
-//     const isSecondPersonSignatureFilled =
-//         formData.second_person_signature &&
-//         formData.second_person_signature.trim() !== '';
+//     // =========================================================
+//     // FIELD FLAGS
+//     // =========================================================
+//     const isAccountToFilled   = formData.account_to && formData.account_to !== '';
+//     const isSubtotalFilled    = formData.subtotal && parseFloat(formData.subtotal) > 0;
+//     const isStatementFilled   = formData.statement && formData.statement.trim() !== '';
+//     const isPersonReceiptFilled = formData.person_receipt && formData.person_receipt.trim() !== '';
+//     const isTransactionNoFilled = formData.transaction_no && formData.transaction_no.trim() !== '';
 
 //     const getAmountInWords = () => {
-//         if (!formData.amount || parseFloat(formData.amount) <= 0) {
-//             return '';
-//         }
+//         if (!formData.amount || parseFloat(formData.amount) <= 0) return '';
 //         return formatAmountInWords(formData.amount);
 //     };
 
-//     const getFieldBorderColor = (isFilled, error) => {
+//     const getFieldBorderColor = (filled, error) => {
 //         if (error) return '#ef4444';
-//         if (isFilled) return '#a47d52';
+//         if (filled) return '#a47d52';
 //         return '#ef4444';
 //     };
 
-//     const getFieldShadow = (isFilled, error) => {
+//     const getFieldShadow = (filled, error) => {
 //         if (error) return '0 0 0 3px rgba(239, 68, 68, 0.15)';
-//         if (isFilled) return '0 0 0 3px rgba(164, 125, 82, 0.12)';
+//         if (filled) return '0 0 0 3px rgba(164, 125, 82, 0.12)';
 //         return '0 0 0 3px rgba(239, 68, 68, 0.08)';
 //     };
 
+//     // =========================================================
+//     // FETCHERS
+//     // =========================================================
 //     const fetchAccounts = async () => {
 //         try {
 //             const token = localStorage.getItem('access_token');
 //             if (!token) return [];
-
-//             const response = await fetch(`${BASE}/api/accounts/`, {
-//                 method: "GET",
-//                 headers: {
-//                     "Content-Type": "application/json",
-//                     "Authorization": `Bearer ${token}`
-//                 }
+//             const r = await fetch(`${BASE}/api/accounts/`, {
+//                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
 //             });
-
-//             if (response.ok) {
-//                 const data = await response.json();
-//                 const accountsData = data.results || data || [];
-//                 setAccounts(accountsData);
-//                 return accountsData;
-//             }
-//         } catch (error) {
-//             console.error('Error fetching accounts:', error);
+//             if (!r.ok) return [];
+//             const data = await r.json();
+//             const list = data.results || data || [];
+//             setAccounts(list);
+//             return list;
+//         } catch (e) {
+//             console.error('fetchAccounts:', e);
+//             return [];
 //         }
-//         return [];
 //     };
 
 //     const fetchBanks = async () => {
 //         try {
 //             const token = localStorage.getItem('access_token');
-//             if (!token) return;
-
-//             const response = await fetch(`${BASE}/api/banks/`, {
-//                 method: "GET",
-//                 headers: {
-//                     "Content-Type": "application/json",
-//                     "Authorization": `Bearer ${token}`
-//                 }
+//             if (!token) return [];
+//             const r = await fetch(`${BASE}/api/banks/`, {
+//                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
 //             });
-
-//             if (response.ok) {
-//                 const data = await response.json();
-//                 setBanks(data.results || data || []);
-//             }
-//         } catch (error) {
-//             console.error('Error fetching banks:', error);
+//             if (!r.ok) return [];
+//             const data = await r.json();
+//             const list = data.results || data || [];
+//             setBanks(list);
+//             return list;
+//         } catch (e) {
+//             console.error('fetchBanks:', e);
+//             return [];
 //         }
 //     };
 
 //     const fetchCashboxes = async () => {
 //         try {
 //             const token = localStorage.getItem('access_token');
-//             if (!token) return;
-
-//             const response = await fetch(`${BASE}/api/cashboxes/`, {
-//                 method: "GET",
-//                 headers: {
-//                     "Content-Type": "application/json",
-//                     "Authorization": `Bearer ${token}`
-//                 }
+//             if (!token) return [];
+//             const r = await fetch(`${BASE}/api/cashboxes/`, {
+//                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
 //             });
-
-//             if (response.ok) {
-//                 const data = await response.json();
-//                 setCashboxes(data.results || data || []);
-//             }
-//         } catch (error) {
-//             console.error('Error fetching cashboxes:', error);
+//             if (!r.ok) return [];
+//             const data = await r.json();
+//             const list = data.results || data || [];
+//             setCashboxes(list);
+//             return list;
+//         } catch (e) {
+//             console.error('fetchCashboxes:', e);
+//             return [];
 //         }
 //     };
 
-//     const findAccountIdByName = (accountName, accountsList) => {
-//         if (!accountName || !accountsList || accountsList.length === 0) {
-//             return '';
-//         }
-
-//         if (!isNaN(accountName) && accountName !== '') {
-//             return accountName;
-//         }
-
-//         let found = accountsList.find(acc =>
-//             acc.name === accountName ||
-//             acc.name?.trim() === accountName?.trim()
+//     const findAccountIdByName = (accountName, list) => {
+//         if (!accountName || !list || list.length === 0) return '';
+//         if (!isNaN(accountName) && accountName !== '') return accountName;
+//         let found = list.find(
+//             (a) => a.name === accountName || a.name?.trim() === accountName?.trim(),
 //         );
-
 //         if (!found) {
-//             found = accountsList.find(acc =>
-//                 acc.name?.toLowerCase() === accountName?.toLowerCase() ||
-//                 acc.name?.toLowerCase().trim() === accountName?.toLowerCase().trim()
+//             found = list.find(
+//                 (a) =>
+//                     a.name?.toLowerCase().trim() ===
+//                     accountName?.toLowerCase().trim(),
 //             );
 //         }
-
-//         if (!found) {
-//             console.warn('No matching account found for name:', accountName);
-//             console.warn('Available accounts:', accountsList.map(a => a.name));
-//             return '';
-//         }
-
-//         return found.id;
+//         return found ? found.id : '';
 //     };
 
+//     // =========================================================
+//     // PAYMENT METHOD HANDLER
+//     // =========================================================
 //     const handlePaymentMethodChange = (method) => {
-//         if (method !== 'banks' && method !== 'cash') return;
-
+//         if (!PAYMENT_METHODS.some((m) => m.value === method)) return;
 //         setPaymentMethod(method);
-//         setFormData(prev => ({
+
+//         const meta = getPaymentMethodMeta(method);
+//         setFormData((prev) => ({
 //             ...prev,
 //             payment_method: method,
-//             ...(method === 'banks' ? { cashbox: '' } : { bank: '' })
+//             ...(meta?.requires === 'bank' ? { cashbox: '' } : { bank: '' }),
+//             ...(method === 'cheque' ? { has_check: true } : {}),
 //         }));
 
-//         setErrors(prev => ({
+//         setErrors((prev) => ({
 //             ...prev,
 //             payment_method: '',
-//             ...(method === 'banks' ? { cashbox: '' } : { bank: '' })
+//             ...(meta?.requires === 'bank' ? { cashbox: '' } : { bank: '' }),
 //         }));
 //     };
 
+//     // =========================================================
+//     // INITIAL LOAD
+//     // =========================================================
 //     const initialDataId = initialData?.id ?? null;
 
-//     // =========================================================
-//     // LOAD EXISTING SIGNATURE INTO CANVAS
-//     // =========================================================
 //     const loadSignatureIntoCanvas = (canvasRef, dataUrl) => {
 //         if (!canvasRef?.current || !dataUrl) return;
-
 //         try {
 //             const canvas = canvasRef.current.getCanvas();
 //             const ctx = canvas.getContext('2d');
 //             const img = new Image();
 //             img.onload = () => {
-//                 const ratio = Math.min(
-//                     canvas.width / img.width,
-//                     canvas.height / img.height
-//                 );
-//                 const newWidth = img.width * ratio;
-//                 const newHeight = img.height * ratio;
-//                 const x = (canvas.width - newWidth) / 2;
-//                 const y = (canvas.height - newHeight) / 2;
-//                 ctx.drawImage(img, x, y, newWidth, newHeight);
+//                 const ratio = Math.min(canvas.width / img.width, canvas.height / img.height);
+//                 const nw = img.width * ratio;
+//                 const nh = img.height * ratio;
+//                 const x = (canvas.width - nw) / 2;
+//                 const y = (canvas.height - nh) / 2;
+//                 ctx.drawImage(img, x, y, nw, nh);
 //             };
 //             img.src = dataUrl;
 //         } catch (err) {
-//             console.warn('Failed to load signature into canvas:', err);
+//             console.warn('loadSignatureIntoCanvas:', err);
 //         }
 //     };
 
 //     useEffect(() => {
 //         let cancelled = false;
+//         const hasInitialData =
+//             initialData && Object.keys(initialData).length > 0;
 
-//         if (!initialData || Object.keys(initialData).length === 0) {
+//         if (!hasInitialData) {
 //             setIsEditMode(false);
 //             setTransactionId(null);
-//             setFormData(defaultFormData);
+//             setFormData({ ...defaultFormData });
 //             setPaymentMethod(null);
 //             setErrors({});
 //             setIsDataLoaded(false);
@@ -2706,54 +2271,44 @@ export default AddWithdraw;
 //             const accountsData = await fetchAccounts();
 //             await fetchBanks();
 //             await fetchCashboxes();
-
 //             if (cancelled) return;
 
-//             if (initialData && Object.keys(initialData).length > 0) {
-//                 console.log('Populating form with initialData:', initialData);
-
+//             if (hasInitialData) {
 //                 setIsEditMode(true);
 //                 setTransactionId(initialData.id);
 
-//                 const bankId = typeof initialData.bank === 'object'
-//                     ? initialData.bank?.id || ''
-//                     : initialData.bank || '';
-
-//                 const cashboxId = typeof initialData.cashbox === 'object'
-//                     ? initialData.cashbox?.id || ''
-//                     : initialData.cashbox || '';
+//                 const bankId =
+//                     typeof initialData.bank === 'object'
+//                         ? initialData.bank?.id || ''
+//                         : initialData.bank || '';
+//                 const cashboxId =
+//                     typeof initialData.cashbox === 'object'
+//                         ? initialData.cashbox?.id || ''
+//                         : initialData.cashbox || '';
 
 //                 let accountFromValue = initialData.account_from || '';
 //                 let accountToValue = initialData.account_to || '';
 
-//                 if (accountsData && accountsData.length > 0) {
-//                     const foundAccountFromId = findAccountIdByName(accountFromValue, accountsData);
-//                     if (foundAccountFromId) {
-//                         accountFromValue = foundAccountFromId;
-//                     } else {
-//                         console.warn('Could not find account_from ID for:', accountFromValue);
-//                     }
-
+//                 if (accountsData?.length) {
+//                     const foundA = findAccountIdByName(accountFromValue, accountsData);
+//                     if (foundA) accountFromValue = foundA;
 //                     if (accountToValue && isNaN(accountToValue)) {
-//                         const foundAccountToId = findAccountIdByName(accountToValue, accountsData);
-//                         if (foundAccountToId) {
-//                             accountToValue = foundAccountToId;
-//                         }
+//                         const foundB = findAccountIdByName(accountToValue, accountsData);
+//                         if (foundB) accountToValue = foundB;
 //                     }
 //                 }
 
-//                 // Compute subtotal/vat/amount
 //                 const loadedSubtotal =
 //                     initialData.subtotal !== undefined &&
 //                     initialData.subtotal !== null &&
 //                     initialData.subtotal !== ''
 //                         ? parseFloat(initialData.subtotal).toFixed(2)
-//                         : (initialData.amount
-//                               ? (
-//                                     parseFloat(initialData.amount) -
-//                                     parseFloat(initialData.vat || 0)
-//                                 ).toFixed(2)
-//                               : '');
+//                         : initialData.amount
+//                         ? (
+//                               parseFloat(initialData.amount) -
+//                               parseFloat(initialData.vat || 0)
+//                           ).toFixed(2)
+//                         : '';
 
 //                 const loadedVat =
 //                     initialData.vat !== undefined &&
@@ -2799,23 +2354,21 @@ export default AddWithdraw;
 //                     amount_to_arabic: initialData.amount_to_arabic || '',
 //                     amount_to_english: initialData.amount_to_english || '',
 //                     transaction_no: initialData.transaction_no || '',
-//                     transaction_user: initialData.transaction_user || null,
 //                     user_signature: initialData.user_signature || '',
 //                     manager_signature: initialData.manager_signature || '',
-//                     second_person_signature: initialData.second_person_signature || '',
+//                     second_person_signature:
+//                         initialData.second_person_signature || '',
 //                     created_at: initialData.created_at || '',
 //                     updated_at: initialData.updated_at || '',
 //                 });
 
-//                 if (initialData.payment_method) {
-//                     setPaymentMethod(initialData.payment_method);
-//                 } else if (bankId) {
-//                     setPaymentMethod('banks');
-//                 } else if (cashboxId) {
-//                     setPaymentMethod('cash');
-//                 } else {
-//                     setPaymentMethod(null);
-//                 }
+//                 // Resolve payment method (legacy "banks" → "bank_transfer")
+//                 const pm = initialData.payment_method;
+//                 if (pm === 'banks') setPaymentMethod('bank_transfer');
+//                 else if (PAYMENT_METHODS.some((m) => m.value === pm)) setPaymentMethod(pm);
+//                 else if (bankId) setPaymentMethod('bank_transfer');
+//                 else if (cashboxId) setPaymentMethod('cash');
+//                 else setPaymentMethod(null);
 
 //                 setTimeout(() => {
 //                     if (initialData.user_signature) {
@@ -2829,172 +2382,103 @@ export default AddWithdraw;
 //                     }
 //                 }, 200);
 //             }
-
-//             if (!cancelled) {
-//                 setIsDataLoaded(true);
-//             }
+//             if (!cancelled) setIsDataLoaded(true);
 //         };
 
 //         loadDataAndPopulate();
-
 //         return () => {
 //             cancelled = true;
 //         };
 //     }, [initialDataId]);
 
+//     // =========================================================
+//     // HANDLE INPUT
+//     // =========================================================
 //     const handleChange = (e) => {
 //         const { name, value, type, checked, files } = e.target;
 
 //         if (type === 'file') {
-//             setFormData({ ...formData, [name]: files[0] });
-//             if (files[0]) {
-//                 setErrors({ ...errors, [name]: '' });
-//             }
-//         } else if (type === 'checkbox') {
-//             setFormData({ ...formData, [name]: checked });
-//         } else {
-//             // ---- Date display filter: allow digits + letters + / - . ----
-//             if (name === 'transaction_date') {
-//                 const cleaned = String(value).replace(/[^\dA-Za-z\/\-\s]/g, '');
-//                 setFormData((prev) => ({ ...prev, [name]: cleaned }));
-//                 setErrors((prev) => ({ ...prev, [name]: '' }));
-//                 return;
-//             }
-
-//             setFormData((prev) => {
-//                 const updated = { ...prev, [name]: value };
-
-//                 // 👇 recompute amount when subtotal or vat changes
-//                 if (name === 'subtotal' || name === 'vat') {
-//                     const sub = parseFloat(
-//                         name === 'subtotal' ? value : updated.subtotal
-//                     ) || 0;
-//                     const v = parseFloat(
-//                         name === 'vat' ? value : updated.vat
-//                     ) || 0;
-//                     const total = (sub + v).toFixed(2);
-
-//                     updated.amount = total;
-
-//                     if (parseFloat(total) > 0) {
-//                         updated.amount_to_arabic =
-//                             formatAmountInWords(parseFloat(total));
-//                         updated.amount_to_english =
-//                             formatAmountInWords(parseFloat(total));
-//                     } else {
-//                         updated.amount_to_arabic = '';
-//                         updated.amount_to_english = '';
-//                     }
-//                 }
-
-//                 // 👇 keep words in sync for plain amount edits
-//                 if (name === 'amount' && value) {
-//                     const amountNum = parseFloat(value);
-//                     if (amountNum > 0) {
-//                         updated.amount_to_arabic =
-//                             formatAmountInWords(amountNum);
-//                         updated.amount_to_english =
-//                             formatAmountInWords(amountNum);
-//                     }
-//                 }
-
-//                 return updated;
-//             });
-
-//             setErrors({ ...errors, [name]: '' });
+//             const file = files?.[0] || null;
+//             setFormData((prev) => ({ ...prev, [name]: file }));
+//             if (file) setErrors((prev) => ({ ...prev, [name]: '' }));
+//             return;
 //         }
+
+//         if (type === 'checkbox') {
+//             setFormData((prev) => ({ ...prev, [name]: checked }));
+//             return;
+//         }
+
+//         if (name === 'transaction_date') {
+//             const cleaned = String(value).replace(/[^\dA-Za-z\/\-\s]/g, '');
+//             setFormData((prev) => ({ ...prev, [name]: cleaned }));
+//             setErrors((prev) => ({ ...prev, [name]: '' }));
+//             return;
+//         }
+
+//         setFormData((prev) => {
+//             const updated = { ...prev, [name]: value };
+//             if (name === 'subtotal' || name === 'vat') {
+//                 const sub = parseFloat(name === 'subtotal' ? value : updated.subtotal) || 0;
+//                 const v = parseFloat(name === 'vat' ? value : updated.vat) || 0;
+//                 const total = (sub + v).toFixed(2);
+//                 updated.amount = total;
+//                 if (parseFloat(total) > 0) {
+//                     updated.amount_to_arabic = formatAmountInWords(parseFloat(total));
+//                     updated.amount_to_english = formatAmountInWords(parseFloat(total));
+//                 } else {
+//                     updated.amount_to_arabic = '';
+//                     updated.amount_to_english = '';
+//                 }
+//             }
+//             return updated;
+//         });
+
+//         setErrors((prev) => ({ ...prev, [name]: '' }));
 //     };
 
-//     // =========================================================
-//     // HANDLE DATE PICKER CHANGE (native <input type="date">)
-//     // =========================================================
 //     const handleDatePickerChange = (e) => {
-//         const iso = e.target.value; // "2026-10-10"
+//         const iso = e.target.value;
 //         if (!iso) return;
-
 //         const [y, m, d] = iso.split('-');
 //         const dateObj = new Date(Number(y), Number(m) - 1, Number(d));
-
 //         setFormData((prev) => ({
 //             ...prev,
-//             transaction_date: toDisplayDate(dateObj)
+//             transaction_date: toDisplayDate(dateObj),
 //         }));
-
 //         setErrors((prev) => ({ ...prev, transaction_date: '' }));
-
-//         setTimeout(() => {
-//             transactionDateRef.current?.focus();
-//         }, 0);
+//         setTimeout(() => transactionDateRef.current?.focus(), 0);
 //     };
 
-//     const datePickerValue = (() => {
-//         const iso = toISODate(formData.transaction_date);
-//         return iso || '';
-//     })();
+//     const datePickerValue = (() => toISODate(formData.transaction_date) || '')();
 
 //     // =========================================================
-//     // ENTER NAVIGATION (GENERIC)
+//     // ENTER NAVIGATION
 //     // =========================================================
 //     const focusAndOpen = (target) => {
 //         if (!target) return false;
-
-//         const el =
-//             target.current ||
-//             (target instanceof HTMLElement ? target : null);
-
+//         const el = target.current || (target instanceof HTMLElement ? target : null);
 //         if (!el) return false;
-
-//         try {
-//             el.focus({ preventScroll: false });
-//         } catch {
-//             /* noop */
-//         }
-
+//         try { el.focus({ preventScroll: false }); } catch {}
 //         const tag = el.tagName?.toLowerCase();
-
-//         if (tag === 'select') {
-//             try {
-//                 el.showPicker?.();
-//             } catch {
-//                 /* noop */
-//             }
-//         } else if (tag === 'button') {
-//             el.click?.();
-//         } else if (el.type === 'file') {
-//             try {
-//                 el.click?.();
-//             } catch {
-//                 /* noop */
-//             }
-//         }
-
+//         if (tag === 'select') { try { el.showPicker?.(); } catch {} }
+//         else if (tag === 'button') { el.click?.(); }
+//         else if (el.type === 'file') { try { el.click?.(); } catch {} }
 //         return true;
 //     };
 
 //     const handleKeyDown = (e, nextTarget) => {
 //         if (e.key !== 'Enter') return;
-
-//         if (
-//             e.target.tagName === 'TEXTAREA' &&
-//             (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey)
-//         ) {
-//             return;
-//         }
-
+//         if (e.target.tagName === 'TEXTAREA' && (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey)) return;
 //         e.preventDefault();
-
-//         if (nextTarget) {
-//             focusAndOpen(nextTarget);
-//         }
+//         if (nextTarget) focusAndOpen(nextTarget);
 //     };
 
 //     // =========================================================
-//     // SIGNATURE HELPERS
+//     // SIGNATURES
 //     // =========================================================
 //     const clearSignature = (canvasRef) => {
-//         if (canvasRef?.current) {
-//             canvasRef.current.clear();
-//         }
+//         if (canvasRef?.current) canvasRef.current.clear();
 //     };
 
 //     const getSignatureData = (canvasRef) => {
@@ -3003,13 +2487,18 @@ export default AddWithdraw;
 //             if (canvasRef.current.isEmpty()) return '';
 //             return canvasRef.current.getCanvas().toDataURL('image/png');
 //         } catch (err) {
-//             console.error('Error getting signature data:', err);
+//             console.error('getSignatureData:', err);
 //             return '';
 //         }
 //     };
 
+//     // =========================================================
+//     // SUBMIT
+//     // =========================================================
 //     const handleSubmit = async (e) => {
 //         e.preventDefault();
+//         if (loading) return;
+
 //         setLoading(true);
 //         setErrors({});
 
@@ -3017,112 +2506,84 @@ export default AddWithdraw;
 //             const token = localStorage.getItem('access_token');
 //             if (!token) {
 //                 toast.error('يرجى تسجيل الدخول');
-//                 setLoading(false);
 //                 return;
 //             }
 
-//             // =================================================
-//             // VALIDATION — ONLY 3 REQUIRED FIELDS
-//             // =================================================
 //             const newErrors = {};
-
 //             if (!formData.subtotal || parseFloat(formData.subtotal) <= 0) {
 //                 newErrors.subtotal = 'يرجى إدخال المبلغ';
 //             }
-//             if (
-//                 !formData.transaction_no ||
-//                 formData.transaction_no.trim() === ''
-//             ) {
+//             if (!formData.transaction_no || formData.transaction_no.trim() === '') {
 //                 newErrors.transaction_no = 'يرجى إدخال رقم المعاملة';
 //             }
-//             if (
-//                 !formData.statement ||
-//                 formData.statement.trim() === ''
-//             ) {
+//             if (!formData.statement || formData.statement.trim() === '') {
 //                 newErrors.statement = 'يرجى إدخال البيان';
+//             }
+//             if (!paymentMethod) {
+//                 newErrors.payment_method = 'يرجى اختيار طريقة الدفع';
+//             }
+
+//             const pmMeta = getPaymentMethodMeta(paymentMethod);
+//             if (pmMeta?.requires === 'bank' && !formData.bank) {
+//                 newErrors.bank = 'يرجى اختيار البنك';
+//             }
+//             if (pmMeta?.requires === 'cashbox' && !formData.cashbox) {
+//                 newErrors.cashbox = 'يرجى اختيار الخزينة';
+//             }
+//             if (paymentMethod === 'cheque') {
+//                 if (!formData.check_no) newErrors.check_no = 'رقم الشيك مطلوب';
+//                 if (!formData.check_bank) newErrors.check_bank = 'بنك الشيك مطلوب';
+//                 if (!formData.check_date) newErrors.check_date = 'تاريخ الشيك مطلوب';
 //             }
 
 //             if (Object.keys(newErrors).length > 0) {
 //                 setErrors(newErrors);
-
-//                 Object.values(newErrors).forEach((msg) => {
-//                     toast.error(`❌ ${msg}`);
-//                 });
-
-//                 setLoading(false);
+//                 Object.values(newErrors).forEach((m) => toast.error(`❌ ${m}`));
 //                 return;
 //             }
 
-//             // =================================================
-//             // SIGNATURES
-//             // =================================================
-//             const userSignatureData =
-//                 getSignatureData(userSignatureRef) ||
-//                 formData.user_signature ||
-//                 '';
+//             const userSignatureData = getSignatureData(userSignatureRef) || formData.user_signature || '';
+//             const managerSignatureData = getSignatureData(managerSignatureRef) || formData.manager_signature || '';
+//             const secondPersonSignatureData = getSignatureData(secondPersonSignatureRef) || formData.second_person_signature || '';
 
-//             const managerSignatureData =
-//                 getSignatureData(managerSignatureRef) ||
-//                 formData.manager_signature ||
-//                 '';
-
-//             const secondPersonSignatureData =
-//                 getSignatureData(secondPersonSignatureRef) ||
-//                 formData.second_person_signature ||
-//                 '';
-
-//             // =================================================
-//             // PREPARE DATA
-//             // =================================================
 //             const computedSubtotal = parseFloat(formData.subtotal) || 0;
 //             const rawVat = parseFloat(formData.vat);
 //             const hasVat = !isNaN(rawVat) && rawVat > 0;
 //             const computedVat = hasVat ? parseFloat(rawVat.toFixed(2)) : 0;
-//             const computedAmount = parseFloat(
-//                 (computedSubtotal + computedVat).toFixed(2)
-//             );
 
 //             const isoDate =
 //                 toISODate(formData.transaction_date) ||
 //                 formData.transaction_date ||
 //                 toISODate(toDisplayDate(new Date()));
 
-//             let submitData = {
-//                 type: 'withdraw',
+//             // ✅ Send only writable fields
+//             const submitData = {
+//                 transaction_type: 'withdraw',
 //                 transaction_date: isoDate,
 //                 subtotal: computedSubtotal,
-//                 amount: computedAmount,
+//                 vat: computedVat,
 //                 payment_method: paymentMethod,
 //                 account_from: '',
 //                 account_to: formData.account_to,
 //                 statement: formData.statement,
-//                 has_check: formData.has_check,
+//                 has_check: paymentMethod === 'cheque' ? true : formData.has_check,
 //                 currency: formData.currency || 'AED',
+//                 person_receipt: formData.person_receipt || '',
+//                 notes: formData.notes || '',
+//                 user_signature: userSignatureData,
+//                 manager_signature: managerSignatureData,
+//                 second_person_signature: secondPersonSignatureData,
 //                 transaction_no: formData.transaction_no || '',
 //             };
 
-//             if (hasVat) {
-//                 submitData.vat = computedVat;
+//             if (pmMeta?.requires === 'bank' && formData.bank) {
+//                 submitData.bank = parseInt(formData.bank, 10);
+//             }
+//             if (pmMeta?.requires === 'cashbox' && formData.cashbox) {
+//                 submitData.cashbox = parseInt(formData.cashbox, 10);
 //             }
 
-//             if (submitData.type === 'withdraw') {
-//                 submitData.person_receipt = formData.person_receipt || '';
-//             } else if (submitData.type === 'deposit') {
-//                 submitData.person_deliver = formData.person_deliver || '';
-//             }
-
-//             submitData.notes = formData.notes || '';
-//             submitData.user_signature = userSignatureData;
-//             submitData.manager_signature = managerSignatureData;
-//             submitData.second_person_signature = secondPersonSignatureData;
-
-//             if (paymentMethod === 'banks') {
-//                 submitData.bank = parseInt(formData.bank);
-//             } else if (paymentMethod === 'cash') {
-//                 submitData.cashbox = parseInt(formData.cashbox);
-//             }
-
-//             if (formData.has_check) {
+//             if (submitData.has_check) {
 //                 submitData.check_no = formData.check_no || '';
 //                 submitData.check_bank = formData.check_bank || '';
 //                 submitData.check_date = formData.check_date || '';
@@ -3130,17 +2591,10 @@ export default AddWithdraw;
 
 //             let hasFileUpload = false;
 //             let actualFile = null;
-
 //             if (formData.has_document) {
 //                 submitData.has_document = true;
 //                 submitData.document_no = formData.document_no || '';
-
 //                 if (formData.document instanceof File || formData.document instanceof Blob) {
-//                     hasFileUpload = true;
-//                     actualFile = formData.document;
-//                 } else if (typeof formData.document === 'string' && formData.document.startsWith('http')) {
-//                     hasFileUpload = false;
-//                 } else if (typeof formData.document === 'string' && formData.document !== '') {
 //                     hasFileUpload = true;
 //                     actualFile = formData.document;
 //                 }
@@ -3151,176 +2605,79 @@ export default AddWithdraw;
 //             const url = isEditMode
 //                 ? `${BASE}/api/transactions/${transactionId}/update/`
 //                 : `${BASE}/api/transactions/create/`;
-
 //             const method = isEditMode ? 'PUT' : 'POST';
 
 //             let response;
-
 //             if (hasFileUpload && actualFile) {
-//                 const formDataObj = new FormData();
-
-//                 Object.keys(submitData).forEach(key => {
-//                     if (submitData[key] !== undefined && submitData[key] !== null) {
-//                         formDataObj.append(key, submitData[key]);
-//                     }
+//                 const fd = new FormData();
+//                 Object.keys(submitData).forEach((k) => {
+//                     const v = submitData[k];
+//                     if (v !== undefined && v !== null) fd.append(k, v);
 //                 });
-
-//                 formDataObj.append('document', actualFile);
-
+//                 fd.append('document', actualFile);
 //                 response = await fetch(url, {
-//                     method: method,
-//                     headers: {
-//                         "Authorization": `Bearer ${token}`
-//                     },
-//                     body: formDataObj
+//                     method,
+//                     headers: { Authorization: `Bearer ${token}` },
+//                     body: fd,
 //                 });
 //             } else {
-//                 const cleanData = {};
-//                 Object.keys(submitData).forEach(key => {
-//                     if (submitData[key] !== undefined) {
-//                         cleanData[key] = submitData[key];
-//                     }
-//                 });
-
 //                 response = await fetch(url, {
-//                     method: method,
+//                     method,
 //                     headers: {
-//                         "Content-Type": "application/json",
-//                         "Authorization": `Bearer ${token}`
+//                         'Content-Type': 'application/json',
+//                         Authorization: `Bearer ${token}`,
 //                     },
-//                     body: JSON.stringify(cleanData)
+//                     body: JSON.stringify(submitData),
 //                 });
 //             }
 
 //             if (!response.ok) {
 //                 let errorData = null;
-//                 try {
-//                     errorData = await response.json();
-//                 } catch {
-//                     errorData = null;
-//                 }
+//                 try { errorData = await response.json(); } catch {}
 //                 console.error('Error response:', errorData);
 
 //                 if (isDuplicateTransactionNoError(errorData)) {
-//                     toast.error(
-//                         '❌ رقم المعاملة مستخدم بالفعل، يرجى إدخال رقم آخر'
-//                     );
-
-//                     setErrors((prev) => ({
-//                         ...prev,
-//                         transaction_no:
-//                             'رقم المعاملة مستخدم بالفعل، يرجى إدخال رقم آخر'
+//                     toast.error('❌ رقم المعاملة مستخدم بالفعل، يرجى إدخال رقم آخر');
+//                     setErrors((p) => ({
+//                         ...p,
+//                         transaction_no: 'رقم المعاملة مستخدم بالفعل، يرجى إدخال رقم آخر',
 //                     }));
-
-//                     setLoading(false);
 //                     return;
 //                 }
 
 //                 if (errorData) {
-//                     const errorMessages = [];
-//                     Object.keys(errorData).forEach(key => {
-//                         const value = errorData[key];
-//                         if (Array.isArray(value)) {
-//                             value.forEach((v) => {
-//                                 errorMessages.push(
-//                                     translateBackendError(key, v)
-//                                 );
-//                             });
-//                         } else if (typeof value === 'string') {
-//                             errorMessages.push(
-//                                 translateBackendError(key, value)
-//                             );
-//                         }
+//                     const msgs = [];
+//                     Object.keys(errorData).forEach((k) => {
+//                         const v = errorData[k];
+//                         if (Array.isArray(v)) v.forEach((x) => msgs.push(translateBackendError(k, x)));
+//                         else if (typeof v === 'string') msgs.push(translateBackendError(k, v));
 //                     });
-//                     throw new Error(
-//                         errorMessages.join('\n') ||
-//                         'فشل حفظ المعاملة، يرجى المحاولة مرة أخرى'
-//                     );
+//                     throw new Error(msgs.join('\n') || 'فشل حفظ المعاملة، يرجى المحاولة مرة أخرى');
 //                 }
 //                 throw new Error('فشل حفظ المعاملة، يرجى المحاولة مرة أخرى');
 //             }
 
-//             const result = await response.json();
-
-//             if (!isEditMode) {
-//                 toast.success('✅ تم إضافة السحب بنجاح');
-//             } else {
-//                 toast.success('✅ تم تحديث السحب بنجاح');
-//             }
+//             toast.success(
+//                 isEditMode
+//                     ? '✅ تم تحديث السحب بنجاح'
+//                     : '✅ تم إضافة السحب بنجاح'
+//             );
 
 //             onSuccess?.();
 //             handleClose();
-
 //         } catch (error) {
 //             console.error('Error saving transaction:', error);
-//             toast.error(
-//                 '❌ ' +
-//                     (error?.message ||
-//                         'حدث خطأ أثناء حفظ المعاملة، يرجى المحاولة مرة أخرى')
-//             );
+//             toast.error('❌ ' + (error?.message || 'حدث خطأ أثناء حفظ المعاملة، يرجى المحاولة مرة أخرى'));
 //         } finally {
 //             setLoading(false);
 //         }
 //     };
 
-//     const fetchTransactionDetails = async (transactionId) => {
-//         try {
-//             const token = localStorage.getItem('access_token');
-//             const response = await fetch(`${BASE}/api/transactions/${transactionId}/`, {
-//                 headers: {
-//                     "Authorization": `Bearer ${token}`
-//                 }
-//             });
-
-//             if (response.ok) {
-//                 const data = await response.json();
-
-//                 let accountFromId = data.account_from || '';
-//                 let accountToId = data.account_to || '';
-
-//                 if (accountFromId && isNaN(accountFromId) && accounts.length > 0) {
-//                     const foundId = findAccountIdByName(accountFromId, accounts);
-//                     if (foundId) {
-//                         accountFromId = foundId;
-//                     }
-//                 }
-
-//                 if (accountToId && isNaN(accountToId) && accounts.length > 0) {
-//                     const foundId = findAccountIdByName(accountToId, accounts);
-//                     if (foundId) {
-//                         accountToId = foundId;
-//                     }
-//                 }
-
-//                 setFormData(prev => ({
-//                     ...prev,
-//                     ...data,
-//                     account_from: accountFromId,
-//                     account_to: accountToId,
-//                     bank: data.bank?.id || data.bank || prev.bank,
-//                     cashbox: data.cashbox?.id || data.cashbox || prev.cashbox,
-//                     transaction_user: data.transaction_user || prev.transaction_user,
-//                 }));
-
-//                 if (data.payment_method) {
-//                     setPaymentMethod(data.payment_method);
-//                 } else if (data.bank) {
-//                     setPaymentMethod('banks');
-//                 } else if (data.cashbox) {
-//                     setPaymentMethod('cash');
-//                 }
-
-//                 return data;
-//             }
-//         } catch (error) {
-//             console.error('Error fetching transaction details:', error);
-//         }
-//     };
-
 //     const handleClose = () => {
+//         if (loading) return;
 //         setIsEditMode(false);
 //         setTransactionId(null);
-//         setFormData(defaultFormData);
+//         setFormData({ ...defaultFormData });
 //         setPaymentMethod(null);
 //         setErrors({});
 //         setLoading(false);
@@ -3329,32 +2686,21 @@ export default AddWithdraw;
 
 //     const formatDate = (dateString) => {
 //         if (!dateString) return '';
-//         const date = new Date(dateString);
-//         return date.toLocaleDateString('ar-EG', {
-//             year: 'numeric',
-//             month: 'long',
-//             day: 'numeric',
-//             hour: '2-digit',
-//             minute: '2-digit'
+//         const d = new Date(dateString);
+//         return d.toLocaleDateString('ar-EG', {
+//             year: 'numeric', month: 'long', day: 'numeric',
+//             hour: '2-digit', minute: '2-digit',
 //         });
-//     };
-
-//     const getUserDisplayName = (user) => {
-//         if (!user) return 'غير معروف';
-//         if (typeof user === 'object') {
-//             return user.username || user.name || user.id || 'غير معروف';
-//         }
-//         return user;
 //     };
 
 //     const getAccountName = (accountId) => {
 //         if (!accountId) return '';
-//         const account = accounts.find(acc => acc.id === parseInt(accountId));
-//         return account ? account.name : accountId;
+//         const a = accounts.find((x) => x.id === parseInt(accountId));
+//         return a ? a.name : accountId;
 //     };
 
 //     // =========================================================
-//     // SIGNATURE CANVAS WRAPPER
+//     // SIGNATURE FIELD
 //     // =========================================================
 //     const SignatureField = ({
 //         label,
@@ -3363,13 +2709,11 @@ export default AddWithdraw;
 //         placeholder,
 //         wrapRef,
 //         nextTarget,
-//         height = 96 // default ≈ h-24
+//         height = 350,
 //     }) => (
 //         <div className="space-y-1">
 //             <div className="flex items-center justify-between">
-//                 <label className="block text-xs font-medium text-gray-600">
-//                     {label}
-//                 </label>
+//                 <label className="block text-xs font-medium text-gray-600">{label}</label>
 //                 <button
 //                     type="button"
 //                     onClick={() => clearSignature(canvasRef)}
@@ -3380,16 +2724,15 @@ export default AddWithdraw;
 //                     مسح
 //                 </button>
 //             </div>
-
 //             <div
 //                 ref={wrapRef}
 //                 tabIndex={0}
 //                 onKeyDown={(e) => handleKeyDown(e, nextTarget)}
-//                 className="relative bg-white rounded-sm border-2 border-dashed overflow-hidden focus:outline-none focus:ring-2 focus:ring-[#a47d52]/30"
+//                 className="relative bg-white rounded-xs border-2 border-dashed overflow-hidden focus:outline-none focus:ring-2 focus:ring-[#a47d52]/30"
 //                 style={{
 //                     borderColor: '#a47d52',
 //                     boxShadow: '0 0 0 3px rgba(164, 125, 82, 0.08)',
-//                     height: `${height}px`
+//                     height: `${height}px`,
 //                 }}
 //             >
 //                 <SignatureCanvas
@@ -3397,9 +2740,8 @@ export default AddWithdraw;
 //                     penColor="#1e293b"
 //                     backgroundColor="rgba(255,255,255,0)"
 //                     canvasProps={{
-//                         className:
-//                             'w-full h-full touch-none cursor-crosshair',
-//                         style: { touchAction: 'none' }
+//                         className: 'w-full h-full touch-none cursor-crosshair',
+//                         style: { touchAction: 'none' },
 //                     }}
 //                 />
 //                 {!existingData && (
@@ -3411,23 +2753,34 @@ export default AddWithdraw;
 //         </div>
 //     );
 
+//     // =========================================================
+//     // RENDER
+//     // =========================================================
+//     const paymentMeta = getPaymentMethodMeta(paymentMethod);
+//     const isCheque = paymentMethod === 'cheque';
+//     const showBank = paymentMeta?.requires === 'bank';
+//     const showCashbox = paymentMeta?.requires === 'cashbox';
+
 //     return (
-//         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/1 backdrop-blur-sm p-4">
-//             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
-//                 {/* Header */}
-//                 <div className="flex justify-between items-center p-6 border-b border-gray-200 sticky top-0 z-10 bg-red-50 shadow-lg">
+//         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+//             <div className="bg-white rounded-xs shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+//                 {/* HEADER */}
+//                 <div className="flex justify-between items-center p-6 border-b border-gray-200 sticky top-0 z-10 bg-red-50 shadow-sm">
 //                     <div>
 //                         <h3 className="text-xl md:text-2xl font-extrabold text-gray-800">
 //                             {isEditMode ? 'تحديث التوقيعات' : 'سحب جديد'}
 //                         </h3>
 //                         {isEditMode && formData.transaction_no && (
 //                             <p className="text-sm text-gray-500 mt-1">
-//                                 رقم المعاملة: <span className="font-bold text-[#a47d52]">{formData.transaction_no}</span>
+//                                 رقم المعاملة:{' '}
+//                                 <span className="font-bold text-[#a47d52]">
+//                                     {formData.transaction_no}
+//                                 </span>
 //                             </p>
 //                         )}
 //                     </div>
 //                     <button
-//                         className="cursor-pointer text-gray-400 hover:text-gray-600 text-2xl font-light hover:rotate-90 transition-transform"
+//                         className="cursor-pointer text-gray-400 hover:text-gray-600 text-2xl font-light hover:rotate-90 transition-transform rounded-xs"
 //                         onClick={handleClose}
 //                         disabled={loading}
 //                     >
@@ -3435,18 +2788,15 @@ export default AddWithdraw;
 //                     </button>
 //                 </div>
 
-//                 {/* Form */}
 //                 <form onSubmit={handleSubmit} className="p-6 space-y-5 bg-white">
-
 //                     {isEditMode && (
-//                         <div className="bg-[#a47d52]/5 border border-[#a47d52]/20 rounded-lg p-4 space-y-3">
+//                         <div className="bg-[#a47d52]/5 border border-[#a47d52]/20 rounded-xs p-4 space-y-3">
 //                             {formData.created_at && (
 //                                 <div className="flex justify-between items-center text-sm">
 //                                     <span className="text-gray-600">تاريخ الإنشاء:</span>
 //                                     <span className="font-medium text-gray-700">{formatDate(formData.created_at)}</span>
 //                                 </div>
 //                             )}
-
 //                             {formData.updated_at && formData.updated_at !== formData.created_at && (
 //                                 <div className="flex justify-between items-center text-sm">
 //                                     <span className="text-gray-600">آخر تحديث:</span>
@@ -3457,15 +2807,15 @@ export default AddWithdraw;
 //                             <div className="pt-3 border-t border-[#a47d52]/20">
 //                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
 //                                     <div className="flex gap-2 items-center text-sm">
-//                                         <span className="text-gray-600">من حساب:</span>
+//                                         <span className="text-gray-600">الى حساب:</span>
 //                                         <span className="font-medium text-[#a47d52]">
 //                                             {getAccountName(formData.account_to) || formData.account_to || '-'}
 //                                         </span>
 //                                     </div>
 //                                     <div className="flex gap-2 items-center text-sm">
-//                                         <span className="text-gray-600">الى حساب:</span>
+//                                         <span className="text-gray-600">طريقة الدفع:</span>
 //                                         <span className="font-medium text-[#a47d52]">
-//                                             {getAccountName(formData.account_from) || formData.account_from || '-'}
+//                                             {paymentMeta?.label || formData.payment_method || '-'}
 //                                         </span>
 //                                     </div>
 //                                 </div>
@@ -3500,24 +2850,11 @@ export default AddWithdraw;
 //                                 </div>
 //                             </div>
 
-//                             <div className="pt-3 border-t border-[#a47d52]/20">
-//                                 <div className="flex gap-2 items-center text-sm">
-//                                     <span className="text-gray-600">طريقة الدفع:</span>
-//                                     <span className="font-medium text-[#a47d52]">
-//                                         {paymentMethod === 'banks' ? 'بنوك' :
-//                                          paymentMethod === 'cash' ? 'نقدي' :
-//                                          formData.payment_method || '-'}
-//                                     </span>
-//                                 </div>
-//                             </div>
-
 //                             {getAmountInWords() && (
 //                                 <div className="pt-3 border-t border-[#a47d52]/20">
 //                                     <div className="flex gap-2 items-center text-sm">
 //                                         <span className="text-gray-600">المبلغ كتابةً:</span>
-//                                         <span className="font-medium text-[#a47d52]">
-//                                             {getAmountInWords()}
-//                                         </span>
+//                                         <span className="font-medium text-[#a47d52]">{getAmountInWords()}</span>
 //                                         <span className="text-sm text-gray-500">فقط لا غير</span>
 //                                     </div>
 //                                 </div>
@@ -3527,9 +2864,7 @@ export default AddWithdraw;
 //                                 <div className="pt-3 border-t border-[#a47d52]/20">
 //                                     <div className="flex gap-2 items-center text-sm">
 //                                         <span className="text-gray-600">البيان:</span>
-//                                         <span className="font-medium text-[#a47d52]">
-//                                             {formData.statement}
-//                                         </span>
+//                                         <span className="font-medium text-[#a47d52]">{formData.statement}</span>
 //                                     </div>
 //                                 </div>
 //                             )}
@@ -3538,9 +2873,7 @@ export default AddWithdraw;
 //                                 <div className="pt-3 border-t border-[#a47d52]/20">
 //                                     <div className="flex gap-2 items-center text-sm">
 //                                         <span className="text-gray-600">الشخص المستلم:</span>
-//                                         <span className="font-medium text-[#a47d52]">
-//                                             {formData.person_receipt}
-//                                         </span>
+//                                         <span className="font-medium text-[#a47d52]">{formData.person_receipt}</span>
 //                                     </div>
 //                                 </div>
 //                             )}
@@ -3550,21 +2883,15 @@ export default AddWithdraw;
 //                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
 //                                         <div className="flex gap-2 items-center text-sm">
 //                                             <span className="text-gray-600">رقم الشيك:</span>
-//                                             <span className="font-medium text-[#a47d52]">
-//                                                 {formData.check_no || '-'}
-//                                             </span>
+//                                             <span className="font-medium text-[#a47d52]">{formData.check_no || '-'}</span>
 //                                         </div>
 //                                         <div className="flex gap-2 items-center text-sm">
 //                                             <span className="text-gray-600">بنك الشيك:</span>
-//                                             <span className="font-medium text-[#a47d52]">
-//                                                 {formData.check_bank || '-'}
-//                                             </span>
+//                                             <span className="font-medium text-[#a47d52]">{formData.check_bank || '-'}</span>
 //                                         </div>
 //                                         <div className="flex gap-2 items-center text-sm">
 //                                             <span className="text-gray-600">تاريخ الشيك:</span>
-//                                             <span className="font-medium text-[#a47d52]">
-//                                                 {formData.check_date || '-'}
-//                                             </span>
+//                                             <span className="font-medium text-[#a47d52]">{formData.check_date || '-'}</span>
 //                                         </div>
 //                                     </div>
 //                                 </div>
@@ -3575,15 +2902,15 @@ export default AddWithdraw;
 //                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
 //                                         <div className="flex gap-2 items-center text-sm">
 //                                             <span className="text-gray-600">رقم المستند:</span>
-//                                             <span className="font-medium text-[#a47d52]">
-//                                                 {formData.document_no || '-'}
-//                                             </span>
+//                                             <span className="font-medium text-[#a47d52]">{formData.document_no || '-'}</span>
 //                                         </div>
 //                                         {formData.document && (
 //                                             <div className="flex gap-2 items-center text-sm">
 //                                                 <span className="text-gray-600">المستند:</span>
 //                                                 <span className="font-medium text-[#a47d52]">
-//                                                     {typeof formData.document === 'string' ? formData.document : formData.document?.name || 'مرفق'}
+//                                                     {typeof formData.document === 'string'
+//                                                         ? formData.document
+//                                                         : formData.document?.name || 'مرفق'}
 //                                                 </span>
 //                                             </div>
 //                                         )}
@@ -3595,9 +2922,7 @@ export default AddWithdraw;
 //                                 <div className="pt-3 border-t border-[#a47d52]/20">
 //                                     <div className="flex gap-2 items-center text-sm">
 //                                         <span className="text-gray-600">ملاحظات:</span>
-//                                         <span className="font-medium text-[#a47d52]">
-//                                             {formData.notes}
-//                                         </span>
+//                                         <span className="font-medium text-[#a47d52]">{formData.notes}</span>
 //                                     </div>
 //                                 </div>
 //                             )}
@@ -3607,7 +2932,6 @@ export default AddWithdraw;
 //                                     <FaSignature className="text-[#a47d52] text-sm" />
 //                                     <h4 className="text-sm font-bold text-gray-700">التوقيعات</h4>
 //                                 </div>
-
 //                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
 //                                     <SignatureField
 //                                         label="توقيع المحاسب"
@@ -3616,9 +2940,7 @@ export default AddWithdraw;
 //                                         placeholder="وقّع هنا بالإصبع أو القلم ..."
 //                                         wrapRef={userSignatureWrapRef}
 //                                         nextTarget={managerSignatureWrapRef}
-//                                         height={350}
 //                                     />
-
 //                                     <SignatureField
 //                                         label="توقيع المدير"
 //                                         canvasRef={managerSignatureRef}
@@ -3626,9 +2948,7 @@ export default AddWithdraw;
 //                                         placeholder="وقّع هنا بالإصبع أو القلم ..."
 //                                         wrapRef={managerSignatureWrapRef}
 //                                         nextTarget={secondPersonSignatureWrapRef}
-//                                         height={350}
 //                                     />
-
 //                                     <SignatureField
 //                                         label="توقيع الشخص المستلم"
 //                                         canvasRef={secondPersonSignatureRef}
@@ -3636,7 +2956,6 @@ export default AddWithdraw;
 //                                         placeholder="وقّع هنا بالإصبع أو القلم ..."
 //                                         wrapRef={secondPersonSignatureWrapRef}
 //                                         nextTarget={submitButtonRef}
-//                                         height={350}
 //                                     />
 //                                 </div>
 //                             </div>
@@ -3645,16 +2964,12 @@ export default AddWithdraw;
 
 //                     {!isEditMode && (
 //                         <>
-//                             {/* =========================================
-//                                 ROW 1: DATE + TRANSACTION NO + CURRENCY
-//                             ========================================= */}
+//                             {/* ROW 1: DATE + TRANSACTION NO + CURRENCY */}
 //                             <div className="flex flex-col md:flex-row md:items-end gap-4">
-//                                 {/* Transaction Date — with calendar picker */}
 //                                 <div className="flex-1 space-y-1">
 //                                     <label className="block text-sm font-semibold text-gray-700">
 //                                         تاريخ المعاملة
 //                                     </label>
-
 //                                     <div className="relative">
 //                                         <input
 //                                             ref={transactionDateRef}
@@ -3665,7 +2980,7 @@ export default AddWithdraw;
 //                                             onKeyDown={(e) => handleKeyDown(e, transactionNoRef)}
 //                                             placeholder="DD/Mon/YYYY"
 //                                             dir="ltr"
-//                                             className="w-full px-4 py-3 pl-11 bg-white rounded-sm shadow-lg focus:outline-none transition-all duration-300 text-left"
+//                                             className="w-full px-4 py-3 pl-11 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-left"
 //                                             style={{
 //                                                 direction: 'ltr',
 //                                                 borderTopColor: 'transparent',
@@ -3674,31 +2989,27 @@ export default AddWithdraw;
 //                                                 borderRightColor: formData.transaction_date ? '#a47d52' : '#ef4444',
 //                                                 borderWidth: '2px',
 //                                                 borderStyle: 'solid',
-//                                                 boxShadow: formData.transaction_date ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+//                                                 boxShadow: formData.transaction_date
+//                                                     ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+//                                                     : '0 0 0 3px rgba(239, 68, 68, 0.08)',
 //                                             }}
 //                                             disabled={loading}
 //                                             autoFocus
 //                                         />
-
 //                                         <button
 //                                             type="button"
 //                                             tabIndex={-1}
 //                                             onClick={() => {
 //                                                 const el = transactionDatePickerRef.current;
 //                                                 if (!el) return;
-//                                                 try {
-//                                                     el.showPicker?.();
-//                                                 } catch {
-//                                                     el.click();
-//                                                 }
+//                                                 try { el.showPicker?.(); } catch { el.click(); }
 //                                             }}
 //                                             disabled={loading}
-//                                             className="absolute left-2 top-1/2 -translate-y-1/2 flex items-center justify-center w-8 h-8 rounded-lg text-[#a47d52] hover:bg-[#a47d52]/10 transition-colors cursor-pointer"
+//                                             className="absolute left-2 top-1/2 -translate-y-1/2 flex items-center justify-center w-8 h-8 rounded-xs text-[#a47d52] hover:bg-[#a47d52]/10 transition-colors cursor-pointer"
 //                                             aria-label="فتح التقويم"
 //                                         >
 //                                             <FaCalendarAlt className="text-base" />
 //                                         </button>
-
 //                                         <input
 //                                             ref={transactionDatePickerRef}
 //                                             type="date"
@@ -3710,15 +3021,11 @@ export default AddWithdraw;
 //                                             className="absolute left-0 top-0 w-0 h-0 opacity-0 pointer-events-none"
 //                                         />
 //                                     </div>
-
 //                                     {errors.transaction_date && (
-//                                         <p className="text-red-500 text-sm mt-1">
-//                                             {errors.transaction_date}
-//                                         </p>
+//                                         <p className="text-red-500 text-sm mt-1">{errors.transaction_date}</p>
 //                                     )}
 //                                 </div>
 
-//                                 {/* Transaction Number — REQUIRED */}
 //                                 <div className="flex-1 space-y-1">
 //                                     <label className="block text-sm font-semibold text-gray-700">
 //                                         رقم المعاملة <span className="text-red-500">*</span>
@@ -3730,7 +3037,7 @@ export default AddWithdraw;
 //                                         value={formData.transaction_no}
 //                                         onChange={handleChange}
 //                                         onKeyDown={(e) => handleKeyDown(e, currencyRef)}
-//                                         className="w-full px-4 py-3 bg-white rounded-sm shadow-lg focus:outline-none transition-all duration-300 text-right"
+//                                         className="w-full px-4 py-3 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right"
 //                                         style={{
 //                                             borderTopColor: 'transparent',
 //                                             borderBottomColor: 'white',
@@ -3738,30 +3045,25 @@ export default AddWithdraw;
 //                                             borderRightColor: getFieldBorderColor(isTransactionNoFilled, errors.transaction_no),
 //                                             borderWidth: '2px',
 //                                             borderStyle: 'solid',
-//                                             boxShadow: getFieldShadow(isTransactionNoFilled, errors.transaction_no)
+//                                             boxShadow: getFieldShadow(isTransactionNoFilled, errors.transaction_no),
 //                                         }}
 //                                         placeholder="أدخل رقم المعاملة..."
 //                                         disabled={loading}
 //                                     />
 //                                     {errors.transaction_no && (
-//                                         <p className="text-red-500 text-sm mt-1">
-//                                             {errors.transaction_no}
-//                                         </p>
+//                                         <p className="text-red-500 text-sm mt-1">{errors.transaction_no}</p>
 //                                     )}
 //                                 </div>
 
-//                                 {/* Currency Selection — Enter moves to بنوك button */}
 //                                 <div className="flex-1 space-y-1">
-//                                     <label className="block text-sm font-semibold text-gray-700">
-//                                         العملة
-//                                     </label>
+//                                     <label className="block text-sm font-semibold text-gray-700">العملة</label>
 //                                     <select
 //                                         ref={currencyRef}
 //                                         name="currency"
 //                                         value={formData.currency}
 //                                         onChange={handleChange}
-//                                         onKeyDown={(e) => handleKeyDown(e, bankButtonRef)}
-//                                         className="w-full px-4 py-3 bg-white rounded-sm shadow-lg focus:outline-none transition-all duration-300 text-right"
+//                                         onKeyDown={(e) => handleKeyDown(e, paymentMethodButtonRefs.current?.[PAYMENT_METHODS[0].value])}
+//                                         className="w-full px-4 py-3 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right"
 //                                         style={{
 //                                             borderTopColor: 'transparent',
 //                                             borderBottomColor: 'white',
@@ -3769,113 +3071,96 @@ export default AddWithdraw;
 //                                             borderRightColor: formData.currency ? '#a47d52' : '#ef4444',
 //                                             borderWidth: '2px',
 //                                             borderStyle: 'solid',
-//                                             boxShadow: formData.currency ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+//                                             boxShadow: formData.currency
+//                                                 ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+//                                                 : '0 0 0 3px rgba(239, 68, 68, 0.08)',
 //                                         }}
 //                                         disabled={loading}
 //                                     >
-//                                         {currencyOptions.map((option) => (
-//                                             <option key={option.value} value={option.value}>
-//                                                 {option.label} ({option.value})
+//                                         {currencyOptions.map((o) => (
+//                                             <option key={o.value} value={o.value}>
+//                                                 {o.label} ({o.value})
 //                                             </option>
 //                                         ))}
 //                                     </select>
 //                                     {errors.currency && (
-//                                         <p className="text-red-500 text-sm mt-1">
-//                                             {errors.currency}
-//                                         </p>
+//                                         <p className="text-red-500 text-sm mt-1">{errors.currency}</p>
 //                                     )}
 //                                 </div>
 //                             </div>
 
-//                             {/* Payment Method Selection */}
+//                             {/* PAYMENT METHOD — 5 options */}
 //                             <div className="space-y-2">
-//                                 <label className="block text-sm font-semibold text-slate-700">
-//                                     طريقة الدفع
-//                                 </label>
-
-//                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-//                                     <button
-//                                         ref={bankButtonRef}
-//                                         type="button"
-//                                         aria-pressed={paymentMethod === 'banks'}
-//                                         onClick={() => handlePaymentMethodChange('banks')}
-//                                         onKeyDown={(e) => handleKeyDown(e, accountToRef)}
-//                                         disabled={loading}
-//                                         className={`group relative w-full min-h-[72px] px-4 py-3 sm:px-5 rounded-xl cursor-pointer border-2 transition-all duration-200 flex items-center justify-center gap-3 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#a47d52]/40 ${
-//                                             paymentMethod === 'banks'
-//                                                 ? 'border-[#a47d52] bg-[#a47d52]/5 shadow-md ring-1 ring-[#a47d52]/10'
-//                                                 : 'border-gray-200 bg-[#f8f7f5] hover:border-[#a47d52]/60 hover:bg-white hover:shadow-md active:scale-[0.99]'
-//                                         } ${loading ? 'opacity-60 cursor-not-allowed' : ''}`}>
-//                                         <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
-//                                             paymentMethod === 'banks' ? 'bg-[#a47d52]/10' : 'bg-gray-100 group-hover:bg-[#a47d52]/10'
-//                                         }`}>
-//                                             <FaUniversity className={`text-lg sm:text-xl transition-colors ${
-//                                                 paymentMethod === 'banks' ? 'text-[#a47d52]' : 'text-gray-400 group-hover:text-[#a47d52]'
-//                                             }`} />
-//                                         </span>
-//                                         <span className={`font-semibold text-sm sm:text-base ${
-//                                             paymentMethod === 'banks' ? 'text-[#a47d52]' : 'text-gray-700'
-//                                         }`}>
-//                                             بنوك
-//                                         </span>
-//                                         {paymentMethod === 'banks' && (
-//                                             <span className="mr-auto flex h-6 w-6 items-center justify-center rounded-full bg-[#a47d52] text-white shadow-sm">
-//                                                 <FaCheck className="text-xs" />
-//                                             </span>
-//                                         )}
-//                                     </button>
-
-//                                     <button
-//                                         ref={cashButtonRef}
-//                                         type="button"
-//                                         aria-pressed={paymentMethod === 'cash'}
-//                                         onClick={() => handlePaymentMethodChange('cash')}
-//                                         onKeyDown={(e) => handleKeyDown(e, accountToRef)}
-//                                         disabled={loading}
-//                                         className={`group relative w-full min-h-[72px] px-4 py-3 sm:px-5 rounded-xl cursor-pointer border-2 transition-all duration-200 flex items-center justify-center gap-3 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#a47d52]/40 ${
-//                                             paymentMethod === 'cash'
-//                                                 ? 'border-[#a47d52] bg-[#a47d52]/5 shadow-md ring-1 ring-[#a47d52]/10'
-//                                                 : 'border-gray-200 bg-[#f8f7f5] hover:border-[#a47d52]/60 hover:bg-white hover:shadow-md active:scale-[0.99]'
-//                                         } ${loading ? 'opacity-60 cursor-not-allowed' : ''}`}>
-//                                         <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
-//                                             paymentMethod === 'cash' ? 'bg-[#a47d52]/10' : 'bg-gray-100 group-hover:bg-[#a47d52]/10'
-//                                         }`}>
-//                                             <FaMoneyBillWave className={`text-lg sm:text-xl transition-colors ${
-//                                                 paymentMethod === 'cash' ? 'text-[#a47d52]' : 'text-gray-400 group-hover:text-[#a47d52]'
-//                                             }`} />
-//                                         </span>
-//                                         <span className={`font-semibold text-sm sm:text-base ${
-//                                             paymentMethod === 'cash' ? 'text-[#a47d52]' : 'text-gray-700'
-//                                         }`}>
-//                                             نقدي
-//                                         </span>
-//                                         {paymentMethod === 'cash' && (
-//                                             <span className="mr-auto flex h-6 w-6 items-center justify-center rounded-full bg-[#a47d52] text-white shadow-sm">
-//                                                 <FaCheck className="text-xs" />
-//                                             </span>
-//                                         )}
-//                                     </button>
+//                                 <label className="block text-sm font-semibold text-slate-700">طريقة الدفع</label>
+//                                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+//                                     {PAYMENT_METHODS.map((method, idx) => {
+//                                         const Icon = method.icon;
+//                                         const active = paymentMethod === method.value;
+//                                         const isLast = idx === PAYMENT_METHODS.length - 1;
+//                                         const nextRef = isLast
+//                                             ? accountToRef
+//                                             : paymentMethodButtonRefs.current?.[PAYMENT_METHODS[idx + 1].value];
+//                                         return (
+//                                             <button
+//                                                 key={method.value}
+//                                                 ref={(el) => { paymentMethodButtonRefs.current[method.value] = el; }}
+//                                                 type="button"
+//                                                 aria-pressed={active}
+//                                                 onClick={() => handlePaymentMethodChange(method.value)}
+//                                                 onKeyDown={(e) => handleKeyDown(e, nextRef)}
+//                                                 disabled={loading}
+//                                                 className={`group relative w-full min-h-[86px] px-3 py-3 rounded-xs cursor-pointer border-2 transition-all duration-200 flex flex-col items-center justify-center gap-2 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#a47d52]/40 ${
+//                                                     active
+//                                                         ? 'border-[#a47d52] bg-[#a47d52]/5 shadow-md ring-1 ring-[#a47d52]/10'
+//                                                         : 'border-gray-200 bg-[#f8f7f5] hover:border-[#a47d52]/60 hover:bg-white hover:shadow-md active:scale-[0.99]'
+//                                                 } ${loading ? 'opacity-60 cursor-not-allowed' : ''}`}
+//                                             >
+//                                                 <span
+//                                                     className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xs transition-all duration-200 ${
+//                                                         active ? 'bg-[#a47d52]/10' : 'bg-gray-100 group-hover:bg-[#a47d52]/10'
+//                                                     }`}
+//                                                 >
+//                                                     <Icon
+//                                                         className={`text-lg sm:text-xl transition-colors ${
+//                                                             active
+//                                                                 ? 'text-[#a47d52]'
+//                                                                 : 'text-gray-400 group-hover:text-[#a47d52]'
+//                                                         }`}
+//                                                     />
+//                                                 </span>
+//                                                 <span
+//                                                     className={`font-semibold text-xs sm:text-sm text-center leading-tight ${
+//                                                         active ? 'text-[#a47d52]' : 'text-gray-700'
+//                                                     }`}
+//                                                 >
+//                                                     {method.label}
+//                                                 </span>
+//                                                 {active && (
+//                                                     <span className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-xs bg-[#a47d52] text-white shadow-sm">
+//                                                         <FaCheck className="text-[10px]" />
+//                                                     </span>
+//                                                 )}
+//                                             </button>
+//                                         );
+//                                     })}
 //                                 </div>
-
 //                                 {errors.payment_method && (
 //                                     <p className="text-red-500 text-sm mt-1">{errors.payment_method}</p>
 //                                 )}
 //                             </div>
 
-//                             {/* Source of Funds (Bank or Cashbox) + Account To */}
+//                             {/* SOURCE / DESTINATION */}
 //                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-//                                 {paymentMethod === 'banks' ? (
+//                                 {showBank ? (
 //                                     <div className="space-y-1.5">
-//                                         <label className="block text-sm font-semibold text-slate-700">
-//                                             البنك
-//                                         </label>
+//                                         <label className="block text-sm font-semibold text-slate-700">البنك</label>
 //                                         <select
 //                                             ref={bankRef}
 //                                             name="bank"
 //                                             value={formData.bank || ''}
 //                                             onChange={handleChange}
 //                                             onKeyDown={(e) => handleKeyDown(e, subtotalRef)}
-//                                             className="w-full cursor-pointer px-4 py-2.5 bg-white rounded-xl shadow-sm focus:outline-none transition-all duration-200 text-right hover:border-[#a47d52]/60"
+//                                             className="w-full cursor-pointer px-4 py-2.5 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right hover:border-[#a47d52]/60"
 //                                             style={{
 //                                                 borderTopColor: 'transparent',
 //                                                 borderBottomColor: 'white',
@@ -3883,33 +3168,27 @@ export default AddWithdraw;
 //                                                 borderRightColor: getFieldBorderColor(!!formData.bank, errors.bank),
 //                                                 borderWidth: '2px',
 //                                                 borderStyle: 'solid',
-//                                                 boxShadow: getFieldShadow(!!formData.bank, errors.bank)
+//                                                 boxShadow: getFieldShadow(!!formData.bank, errors.bank),
 //                                             }}
 //                                             disabled={loading}
 //                                         >
 //                                             <option value="">اختر البنك...</option>
-//                                             {banks.map((bank) => (
-//                                                 <option key={bank.id} value={bank.id}>
-//                                                     {bank.name}
-//                                                 </option>
+//                                             {banks.map((b) => (
+//                                                 <option key={b.id} value={b.id}>{b.name}</option>
 //                                             ))}
 //                                         </select>
-//                                         {errors.bank && (
-//                                             <p className="text-red-500 text-sm mt-1">{errors.bank}</p>
-//                                         )}
+//                                         {errors.bank && <p className="text-red-500 text-sm mt-1">{errors.bank}</p>}
 //                                     </div>
-//                                 ) : paymentMethod === 'cash' ? (
+//                                 ) : showCashbox ? (
 //                                     <div className="space-y-1.5">
-//                                         <label className="block text-sm font-semibold text-slate-700">
-//                                             الخزينة النقدية
-//                                         </label>
+//                                         <label className="block text-sm font-semibold text-slate-700">الخزينة النقدية</label>
 //                                         <select
 //                                             ref={cashboxRef}
 //                                             name="cashbox"
 //                                             value={formData.cashbox || ''}
 //                                             onChange={handleChange}
 //                                             onKeyDown={(e) => handleKeyDown(e, subtotalRef)}
-//                                             className="w-full px-4 py-3 bg-white rounded-xl shadow-sm focus:outline-none transition-all duration-200 text-right hover:border-[#a47d52]/60"
+//                                             className="w-full px-4 py-3 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right hover:border-[#a47d52]/60"
 //                                             style={{
 //                                                 borderTopColor: 'transparent',
 //                                                 borderBottomColor: 'white',
@@ -3917,44 +3196,35 @@ export default AddWithdraw;
 //                                                 borderRightColor: getFieldBorderColor(!!formData.cashbox, errors.cashbox),
 //                                                 borderWidth: '2px',
 //                                                 borderStyle: 'solid',
-//                                                 boxShadow: getFieldShadow(!!formData.cashbox, errors.cashbox)
+//                                                 boxShadow: getFieldShadow(!!formData.cashbox, errors.cashbox),
 //                                             }}
 //                                             disabled={loading}
 //                                         >
 //                                             <option value="">اختر الخزينة...</option>
-//                                             {cashboxes.map((cashbox) => (
-//                                                 <option key={cashbox.id} value={cashbox.id}>
-//                                                     {cashbox.name}
-//                                                 </option>
+//                                             {cashboxes.map((c) => (
+//                                                 <option key={c.id} value={c.id}>{c.name}</option>
 //                                             ))}
 //                                         </select>
-//                                         {errors.cashbox && (
-//                                             <p className="text-red-500 text-sm mt-1">{errors.cashbox}</p>
-//                                         )}
+//                                         {errors.cashbox && <p className="text-red-500 text-sm mt-1">{errors.cashbox}</p>}
 //                                     </div>
 //                                 ) : (
 //                                     <div className="space-y-1.5">
-//                                         <label className="block text-sm font-semibold text-slate-700">
-//                                             الى حساب - البنك / الخزينة
-//                                         </label>
-//                                         <div className="w-full px-4 py-3 bg-slate-100 rounded-xl border border-dashed border-slate-300 text-slate-500 text-right">
+//                                         <label className="block text-sm font-semibold text-slate-700">المصدر - البنك / الخزينة</label>
+//                                         <div className="w-full px-4 py-3 bg-slate-100 rounded-xs border border-dashed border-slate-300 text-slate-500 text-right">
 //                                             اختر طريقة الدفع أولاً
 //                                         </div>
 //                                     </div>
 //                                 )}
 
-//                                 {/* Account To */}
 //                                 <div className="space-y-1.5">
-//                                     <label className="block text-sm font-semibold text-slate-700">
-//                                         الى حساب
-//                                     </label>
+//                                     <label className="block text-sm font-semibold text-slate-700">الى حساب</label>
 //                                     <select
 //                                         ref={accountToRef}
 //                                         name="account_to"
 //                                         value={formData.account_to}
 //                                         onChange={handleChange}
 //                                         onKeyDown={(e) => handleKeyDown(e, subtotalRef)}
-//                                         className="w-full cursor-pointer px-4 py-2.5 bg-white rounded-xl shadow-sm focus:outline-none transition-all duration-200 text-right hover:border-[#a47d52]/60"
+//                                         className="w-full cursor-pointer px-4 py-2.5 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right hover:border-[#a47d52]/60"
 //                                         style={{
 //                                             borderTopColor: 'transparent',
 //                                             borderBottomColor: 'white',
@@ -3962,26 +3232,23 @@ export default AddWithdraw;
 //                                             borderRightColor: getFieldBorderColor(isAccountToFilled, errors.account_to),
 //                                             borderWidth: '2px',
 //                                             borderStyle: 'solid',
-//                                             boxShadow: getFieldShadow(isAccountToFilled, errors.account_to)
+//                                             boxShadow: getFieldShadow(isAccountToFilled, errors.account_to),
 //                                         }}
 //                                         disabled={loading}
 //                                     >
 //                                         <option value="">اختر الحساب...</option>
-//                                         {accounts.map((account) => (
-//                                             <option key={account.id} value={account.id}>
-//                                                 {account.name} {account.category_name ? `- ${account.category_name}` : ''}
+//                                         {accounts.map((a) => (
+//                                             <option key={a.id} value={a.id}>
+//                                                 {a.name} {a.category_name ? `- ${a.category_name}` : ''}
 //                                             </option>
 //                                         ))}
 //                                     </select>
-//                                     {errors.account_to && (
-//                                         <p className="text-red-500 text-sm mt-1">{errors.account_to}</p>
-//                                     )}
+//                                     {errors.account_to && <p className="text-red-500 text-sm mt-1">{errors.account_to}</p>}
 //                                 </div>
 //                             </div>
 
-//                             {/* SUBTOTAL / VAT / AMOUNT */}
+//                             {/* AMOUNTS */}
 //                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-//                                 {/* Subtotal (REQUIRED) */}
 //                                 <div className="space-y-1">
 //                                     <label className="block text-sm font-semibold text-gray-700">
 //                                         المبلغ قبل الضريبة <span className="text-red-500">*</span>
@@ -3993,7 +3260,7 @@ export default AddWithdraw;
 //                                         value={formData.subtotal}
 //                                         onChange={handleChange}
 //                                         onKeyDown={(e) => handleKeyDown(e, vatRef)}
-//                                         className="w-full px-4 py-3 bg-white rounded-sm shadow-lg focus:outline-none transition-all duration-300 text-right"
+//                                         className="w-full px-4 py-3 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right"
 //                                         style={{
 //                                             borderTopColor: 'transparent',
 //                                             borderBottomColor: 'white',
@@ -4001,23 +3268,18 @@ export default AddWithdraw;
 //                                             borderRightColor: getFieldBorderColor(isSubtotalFilled, errors.subtotal),
 //                                             borderWidth: '2px',
 //                                             borderStyle: 'solid',
-//                                             boxShadow: getFieldShadow(isSubtotalFilled, errors.subtotal)
+//                                             boxShadow: getFieldShadow(isSubtotalFilled, errors.subtotal),
 //                                         }}
 //                                         placeholder="أدخل المبلغ..."
 //                                         step="0.01"
 //                                         min="0.01"
 //                                         disabled={loading}
 //                                     />
-//                                     {errors.subtotal && (
-//                                         <p className="text-red-500 text-sm mt-1">{errors.subtotal}</p>
-//                                     )}
+//                                     {errors.subtotal && <p className="text-red-500 text-sm mt-1">{errors.subtotal}</p>}
 //                                 </div>
 
-//                                 {/* VAT (optional) */}
 //                                 <div className="space-y-1">
-//                                     <label className="block text-sm font-semibold text-gray-700">
-//                                         الضريبة (VAT)
-//                                     </label>
+//                                     <label className="block text-sm font-semibold text-gray-700">الضريبة (VAT)</label>
 //                                     <input
 //                                         ref={vatRef}
 //                                         type="text"
@@ -4025,21 +3287,17 @@ export default AddWithdraw;
 //                                         value={formData.vat}
 //                                         onChange={handleChange}
 //                                         onKeyDown={(e) => handleKeyDown(e, statementRef)}
-//                                         className="w-full px-4 py-3 bg-white rounded-sm shadow-lg focus:outline-none transition-all duration-300 text-right"
+//                                         className="w-full px-4 py-3 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right"
 //                                         style={{
 //                                             borderTopColor: 'transparent',
 //                                             borderBottomColor: 'white',
 //                                             borderLeftColor: 'transparent',
-//                                             borderRightColor:
-//                                                 formData.vat !== ''
-//                                                     ? '#a47d52'
-//                                                     : '#ef4444',
+//                                             borderRightColor: formData.vat !== '' ? '#a47d52' : '#ef4444',
 //                                             borderWidth: '2px',
 //                                             borderStyle: 'solid',
-//                                             boxShadow:
-//                                                 formData.vat !== ''
-//                                                     ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
-//                                                     : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+//                                             boxShadow: formData.vat !== ''
+//                                                 ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+//                                                 : '0 0 0 3px rgba(239, 68, 68, 0.08)',
 //                                         }}
 //                                         placeholder="0.00"
 //                                         step="0.01"
@@ -4048,7 +3306,6 @@ export default AddWithdraw;
 //                                     />
 //                                 </div>
 
-//                                 {/* Amount (auto-calculated) */}
 //                                 <div className="space-y-1">
 //                                     <label className="block text-sm font-semibold text-gray-700">
 //                                         الإجمالي (محسوب تلقائياً)
@@ -4060,7 +3317,7 @@ export default AddWithdraw;
 //                                         value={formData.amount}
 //                                         readOnly
 //                                         disabled
-//                                         className="w-full px-4 py-3 bg-slate-100 rounded-sm text-right cursor-not-allowed text-[#a47d52] font-bold"
+//                                         className="w-full px-4 py-3 bg-slate-100 rounded-xs text-right cursor-not-allowed text-[#a47d52] font-bold"
 //                                         style={{
 //                                             borderTopColor: 'transparent',
 //                                             borderBottomColor: 'white',
@@ -4068,24 +3325,22 @@ export default AddWithdraw;
 //                                             borderRightColor: '#a47d52',
 //                                             borderWidth: '2px',
 //                                             borderStyle: 'solid',
-//                                             boxShadow: '0 0 0 3px rgba(164, 125, 82, 0.12)'
+//                                             boxShadow: '0 0 0 3px rgba(164, 125, 82, 0.12)',
 //                                         }}
 //                                         placeholder="0.00"
 //                                     />
 //                                 </div>
 //                             </div>
 
-//                             {/* Amount in words */}
 //                             {getAmountInWords() && (
-//                                 <div className="p-3 bg-[#a47d52]/5 border border-[#a47d52]/20 rounded-lg text-right">
+//                                 <div className="p-3 bg-[#a47d52]/5 border border-[#a47d52]/20 rounded-xs text-right">
 //                                     <span className="text-sm font-medium text-gray-700">المبلغ كتابةً: </span>
-//                                     <span className="text-sm font-bold text-[#a47d52]">{getAmountInWords()}</span>
-//                                     <span> </span>
+//                                     <span className="text-sm font-bold text-[#a47d52]">{getAmountInWords()}</span>{' '}
 //                                     <span>فقط لا غير</span>
 //                                 </div>
 //                             )}
 
-//                             {/* Statement — REQUIRED */}
+//                             {/* STATEMENT */}
 //                             <div className="w-full space-y-1">
 //                                 <label className="block text-sm font-semibold text-gray-700">
 //                                     البيان <span className="text-red-500">*</span>
@@ -4097,7 +3352,7 @@ export default AddWithdraw;
 //                                     value={formData.statement}
 //                                     onChange={handleChange}
 //                                     onKeyDown={(e) => handleKeyDown(e, personReceiptRef)}
-//                                     className="w-full px-4 py-3 bg-white rounded-sm shadow-lg focus:outline-none transition-all duration-300 text-right"
+//                                     className="w-full px-4 py-3 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right"
 //                                     style={{
 //                                         borderTopColor: 'transparent',
 //                                         borderBottomColor: 'white',
@@ -4105,21 +3360,17 @@ export default AddWithdraw;
 //                                         borderRightColor: getFieldBorderColor(isStatementFilled, errors.statement),
 //                                         borderWidth: '2px',
 //                                         borderStyle: 'solid',
-//                                         boxShadow: getFieldShadow(isStatementFilled, errors.statement)
+//                                         boxShadow: getFieldShadow(isStatementFilled, errors.statement),
 //                                     }}
 //                                     placeholder="وصف المعاملة..."
 //                                     disabled={loading}
 //                                 />
-//                                 {errors.statement && (
-//                                     <p className="text-red-500 text-sm mt-1">{errors.statement}</p>
-//                                 )}
+//                                 {errors.statement && <p className="text-red-500 text-sm mt-1">{errors.statement}</p>}
 //                             </div>
 
-//                             {/* Person Receipt — Enter here jumps to Notes */}
+//                             {/* PERSON RECEIPT */}
 //                             <div className="space-y-1">
-//                                 <label className="block text-sm font-semibold text-gray-700">
-//                                     الشخص المستلم
-//                                 </label>
+//                                 <label className="block text-sm font-semibold text-gray-700">الشخص المستلم</label>
 //                                 <input
 //                                     ref={personReceiptRef}
 //                                     type="text"
@@ -4127,7 +3378,7 @@ export default AddWithdraw;
 //                                     value={formData.person_receipt}
 //                                     onChange={handleChange}
 //                                     onKeyDown={(e) => handleKeyDown(e, notesRef)}
-//                                     className="w-full px-4 py-3 bg-white rounded-sm shadow-lg focus:outline-none transition-all duration-300 text-right"
+//                                     className="w-full px-4 py-3 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right"
 //                                     style={{
 //                                         borderTopColor: 'transparent',
 //                                         borderBottomColor: 'white',
@@ -4135,78 +3386,39 @@ export default AddWithdraw;
 //                                         borderRightColor: getFieldBorderColor(isPersonReceiptFilled, errors.person_receipt),
 //                                         borderWidth: '2px',
 //                                         borderStyle: 'solid',
-//                                         boxShadow: getFieldShadow(isPersonReceiptFilled, errors.person_receipt)
+//                                         boxShadow: getFieldShadow(isPersonReceiptFilled, errors.person_receipt),
 //                                     }}
 //                                     placeholder="اسم الشخص المستلم..."
 //                                     disabled={loading}
 //                                 />
 //                             </div>
 
-//                             {/* Person Deliver - hidden */}
-//                             <div className="space-y-1 hidden">
-//                                 <label className="block text-sm font-semibold text-gray-700">
-//                                     الشخص المسلم
-//                                 </label>
-//                                 <input
-//                                     ref={personDeliverRef}
-//                                     type="text"
-//                                     name="person_deliver"
-//                                     value={formData.person_deliver}
-//                                     onChange={handleChange}
-//                                     onKeyDown={(e) => handleKeyDown(e, notesRef)}
-//                                     className="w-full px-4 py-3 bg-white rounded-sm shadow-lg focus:outline-none transition-all duration-300 text-right"
-//                                     style={{
-//                                         borderTopColor: 'transparent',
-//                                         borderBottomColor: 'white',
-//                                         borderLeftColor: 'transparent',
-//                                         borderRightColor: formData.person_deliver ? '#a47d52' : '#ef4444',
-//                                         borderWidth: '2px',
-//                                         borderStyle: 'solid',
-//                                         boxShadow: formData.person_deliver ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
-//                                     }}
-//                                     placeholder="اسم الشخص المسلم..."
-//                                     disabled={loading}
-//                                 />
-//                             </div>
-
-//                             {/* Check Section */}
+//                             {/* CHECK */}
 //                             <div className="space-y-3 pt-2 border-t border-gray-200">
 //                                 <div className="flex items-center gap-3">
 //                                     <input
 //                                         ref={checkToggleRef}
 //                                         type="checkbox"
 //                                         name="has_check"
-//                                         checked={formData.has_check}
+//                                         checked={formData.has_check || isCheque}
 //                                         onChange={handleChange}
-//                                         onKeyDown={(e) => {
-//                                             if (e.key === 'Enter') {
-//                                                 e.preventDefault();
-//                                                 setFormData((prev) => ({
-//                                                     ...prev,
-//                                                     has_check: !prev.has_check
-//                                                 }));
-//                                                 setTimeout(() => {
-//                                                     if (!formData.has_check) {
-//                                                         focusAndOpen(checkNoRef);
-//                                                     } else {
-//                                                         focusAndOpen(documentToggleRef);
-//                                                     }
-//                                                 }, 0);
-//                                             }
-//                                         }}
-//                                         className="w-5 h-5 rounded border-gray-300 text-[#a47d52] focus:ring-[#a47d52]"
+//                                         disabled={loading || isCheque}
+//                                         className="w-5 h-5 rounded-xs border-gray-300 text-[#a47d52] focus:ring-[#a47d52] disabled:cursor-not-allowed"
 //                                     />
 //                                     <label className="text-sm font-semibold text-gray-700">
 //                                         يوجد شيك ؟
+//                                         {isCheque && (
+//                                             <span className="ml-2 text-xs text-[#a47d52] font-normal">
+//                                                 (مطلوب لطريقة الدفع بالشيك)
+//                                             </span>
+//                                         )}
 //                                     </label>
 //                                 </div>
 
-//                                 {formData.has_check && (
+//                                 {(formData.has_check || isCheque) && (
 //                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pr-6 border-r-2 border-[#a47d52]/30 pl-2">
 //                                         <div className="space-y-1">
-//                                             <label className="block text-sm font-medium text-gray-600">
-//                                                 رقم الشيك
-//                                             </label>
+//                                             <label className="block text-sm font-medium text-gray-600">رقم الشيك</label>
 //                                             <input
 //                                                 ref={checkNoRef}
 //                                                 type="text"
@@ -4214,7 +3426,7 @@ export default AddWithdraw;
 //                                                 value={formData.check_no}
 //                                                 onChange={handleChange}
 //                                                 onKeyDown={(e) => handleKeyDown(e, checkBankRef)}
-//                                                 className="w-full px-4 py-2 bg-white rounded-sm shadow-lg focus:outline-none transition-all duration-300 text-right"
+//                                                 className="w-full px-4 py-2 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right"
 //                                                 style={{
 //                                                     borderTopColor: 'transparent',
 //                                                     borderBottomColor: 'white',
@@ -4222,23 +3434,24 @@ export default AddWithdraw;
 //                                                     borderRightColor: formData.check_no ? '#a47d52' : '#ef4444',
 //                                                     borderWidth: '2px',
 //                                                     borderStyle: 'solid',
-//                                                     boxShadow: formData.check_no ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+//                                                     boxShadow: formData.check_no
+//                                                         ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+//                                                         : '0 0 0 3px rgba(239, 68, 68, 0.08)',
 //                                                 }}
 //                                                 placeholder="رقم الشيك..."
 //                                                 disabled={loading}
 //                                             />
+//                                             {errors.check_no && <p className="text-red-500 text-xs">{errors.check_no}</p>}
 //                                         </div>
 //                                         <div className="space-y-1">
-//                                             <label className="block text-sm font-medium text-gray-600">
-//                                                 بنك الشيك
-//                                             </label>
+//                                             <label className="block text-sm font-medium text-gray-600">بنك الشيك</label>
 //                                             <select
 //                                                 ref={checkBankRef}
 //                                                 name="check_bank"
 //                                                 value={formData.check_bank}
 //                                                 onChange={handleChange}
 //                                                 onKeyDown={(e) => handleKeyDown(e, checkDateRef)}
-//                                                 className="w-full cursor-pointer px-4 py-3 bg-white rounded-sm shadow-lg focus:outline-none transition-all duration-300 text-right"
+//                                                 className="w-full cursor-pointer px-4 py-3 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right"
 //                                                 style={{
 //                                                     borderTopColor: 'transparent',
 //                                                     borderBottomColor: 'white',
@@ -4246,25 +3459,19 @@ export default AddWithdraw;
 //                                                     borderRightColor: getFieldBorderColor(!!formData.check_bank, errors.check_bank),
 //                                                     borderWidth: '2px',
 //                                                     borderStyle: 'solid',
-//                                                     boxShadow: getFieldShadow(!!formData.check_bank, errors.check_bank)
+//                                                     boxShadow: getFieldShadow(!!formData.check_bank, errors.check_bank),
 //                                                 }}
 //                                                 disabled={loading}
 //                                             >
 //                                                 <option value="">اختر البنك...</option>
-//                                                 {banks.map((bank) => (
-//                                                     <option key={bank.id} value={bank.id}>
-//                                                         {bank.name}
-//                                                     </option>
+//                                                 {banks.map((b) => (
+//                                                     <option key={b.id} value={b.id}>{b.name}</option>
 //                                                 ))}
 //                                             </select>
-//                                             {errors.check_bank && (
-//                                                 <p className="text-red-500 text-sm mt-1">{errors.check_bank}</p>
-//                                             )}
+//                                             {errors.check_bank && <p className="text-red-500 text-xs">{errors.check_bank}</p>}
 //                                         </div>
 //                                         <div className="space-y-1">
-//                                             <label className="block text-sm font-medium text-gray-600">
-//                                                 تاريخ الشيك
-//                                             </label>
+//                                             <label className="block text-sm font-medium text-gray-600">تاريخ الشيك</label>
 //                                             <input
 //                                                 ref={checkDateRef}
 //                                                 type="date"
@@ -4272,7 +3479,7 @@ export default AddWithdraw;
 //                                                 value={formData.check_date}
 //                                                 onChange={handleChange}
 //                                                 onKeyDown={(e) => handleKeyDown(e, documentToggleRef)}
-//                                                 className="w-full px-4 py-2 bg-white rounded-sm shadow-lg focus:outline-none transition-all duration-300 text-right"
+//                                                 className="w-full px-4 py-2 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right"
 //                                                 style={{
 //                                                     borderTopColor: 'transparent',
 //                                                     borderBottomColor: 'white',
@@ -4280,16 +3487,19 @@ export default AddWithdraw;
 //                                                     borderRightColor: formData.check_date ? '#a47d52' : '#ef4444',
 //                                                     borderWidth: '2px',
 //                                                     borderStyle: 'solid',
-//                                                     boxShadow: formData.check_date ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+//                                                     boxShadow: formData.check_date
+//                                                         ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+//                                                         : '0 0 0 3px rgba(239, 68, 68, 0.08)',
 //                                                 }}
 //                                                 disabled={loading}
 //                                             />
+//                                             {errors.check_date && <p className="text-red-500 text-xs">{errors.check_date}</p>}
 //                                         </div>
 //                                     </div>
 //                                 )}
 //                             </div>
 
-//                             {/* Document Section */}
+//                             {/* DOCUMENT */}
 //                             <div className="space-y-3 pt-2 border-t border-gray-200">
 //                                 <div className="flex items-center gap-3">
 //                                     <input
@@ -4298,35 +3508,16 @@ export default AddWithdraw;
 //                                         name="has_document"
 //                                         checked={formData.has_document}
 //                                         onChange={handleChange}
-//                                         onKeyDown={(e) => {
-//                                             if (e.key === 'Enter') {
-//                                                 e.preventDefault();
-//                                                 setFormData((prev) => ({
-//                                                     ...prev,
-//                                                     has_document: !prev.has_document
-//                                                 }));
-//                                                 setTimeout(() => {
-//                                                     if (!formData.has_document) {
-//                                                         focusAndOpen(documentNoRef);
-//                                                     } else {
-//                                                         focusAndOpen(notesRef);
-//                                                     }
-//                                                 }, 0);
-//                                             }
-//                                         }}
-//                                         className="w-5 h-5 rounded border-gray-300 text-[#a47d52] focus:ring-[#a47d52]"
+//                                         disabled={loading}
+//                                         className="w-5 h-5 rounded-xs border-gray-300 text-[#a47d52] focus:ring-[#a47d52]"
 //                                     />
-//                                     <label className="text-sm font-semibold text-gray-700">
-//                                         يوجد مستند ؟
-//                                     </label>
+//                                     <label className="text-sm font-semibold text-gray-700">يوجد مستند ؟</label>
 //                                 </div>
 
 //                                 {formData.has_document && (
 //                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pr-6 border-r-2 border-[#a47d52]/30 pl-2">
 //                                         <div className="space-y-1">
-//                                             <label className="block text-sm font-medium text-gray-600">
-//                                                 رقم المستند
-//                                             </label>
+//                                             <label className="block text-sm font-medium text-gray-600">رقم المستند</label>
 //                                             <input
 //                                                 ref={documentNoRef}
 //                                                 type="text"
@@ -4334,7 +3525,7 @@ export default AddWithdraw;
 //                                                 value={formData.document_no}
 //                                                 onChange={handleChange}
 //                                                 onKeyDown={(e) => handleKeyDown(e, documentFileRef)}
-//                                                 className="w-full px-4 py-2 bg-white rounded-sm shadow-lg focus:outline-none transition-all duration-300 text-right"
+//                                                 className="w-full px-4 py-2 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right"
 //                                                 style={{
 //                                                     borderTopColor: 'transparent',
 //                                                     borderBottomColor: 'white',
@@ -4342,16 +3533,16 @@ export default AddWithdraw;
 //                                                     borderRightColor: formData.document_no ? '#a47d52' : '#ef4444',
 //                                                     borderWidth: '2px',
 //                                                     borderStyle: 'solid',
-//                                                     boxShadow: formData.document_no ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+//                                                     boxShadow: formData.document_no
+//                                                         ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+//                                                         : '0 0 0 3px rgba(239, 68, 68, 0.08)',
 //                                                 }}
 //                                                 placeholder="رقم المستند..."
 //                                                 disabled={loading}
 //                                             />
 //                                         </div>
 //                                         <div className="space-y-1">
-//                                             <label className="block text-sm font-medium text-gray-600">
-//                                                 تحميل المستند
-//                                             </label>
+//                                             <label className="block text-sm font-medium text-gray-600">تحميل المستند</label>
 //                                             <div className="relative">
 //                                                 <input
 //                                                     ref={documentFileRef}
@@ -4363,7 +3554,8 @@ export default AddWithdraw;
 //                                                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
 //                                                     disabled={loading}
 //                                                 />
-//                                                 <div className="w-full px-4 py-2 bg-white rounded-sm shadow-lg flex items-center justify-between text-right"
+//                                                 <div
+//                                                     className="w-full px-4 py-2 bg-white rounded-xs shadow-sm flex items-center justify-between text-right"
 //                                                     style={{
 //                                                         borderTopColor: 'transparent',
 //                                                         borderBottomColor: 'white',
@@ -4371,13 +3563,17 @@ export default AddWithdraw;
 //                                                         borderRightColor: formData.document ? '#a47d52' : '#ef4444',
 //                                                         borderWidth: '2px',
 //                                                         borderStyle: 'solid',
-//                                                         boxShadow: formData.document ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+//                                                         boxShadow: formData.document
+//                                                             ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+//                                                             : '0 0 0 3px rgba(239, 68, 68, 0.08)',
 //                                                     }}
 //                                                 >
 //                                                     <span className={`text-sm ${formData.document ? 'text-[#a47d52]' : 'text-red-400'}`}>
-//                                                         {formData.document ? formData.document.name : 'اختر ملف...'}
+//                                                         {formData.document
+//                                                             ? formData.document.name
+//                                                             : 'اختر ملف...'}
 //                                                     </span>
-//                                                     <FaUpload className={`${formData.document ? 'text-[#a47d52]' : 'text-red-400'}`} />
+//                                                     <FaUpload className={formData.document ? 'text-[#a47d52]' : 'text-red-400'} />
 //                                                 </div>
 //                                             </div>
 //                                         </div>
@@ -4385,11 +3581,9 @@ export default AddWithdraw;
 //                                 )}
 //                             </div>
 
-//                             {/* Notes — Enter goes to Save button in add mode */}
+//                             {/* NOTES */}
 //                             <div className="space-y-1">
-//                                 <label className="block text-sm font-semibold text-gray-700">
-//                                     ملاحظات
-//                                 </label>
+//                                 <label className="block text-sm font-semibold text-gray-700">ملاحظات</label>
 //                                 <textarea
 //                                     ref={notesRef}
 //                                     name="notes"
@@ -4397,7 +3591,7 @@ export default AddWithdraw;
 //                                     onChange={handleChange}
 //                                     onKeyDown={(e) => handleKeyDown(e, submitButtonRef)}
 //                                     rows="2"
-//                                     className="w-full px-4 py-3 bg-white rounded-sm shadow-lg focus:outline-none transition-all duration-300 text-right resize-none"
+//                                     className="w-full px-4 py-3 bg-white rounded-xs shadow-sm focus:outline-none transition-all duration-200 text-right resize-none"
 //                                     style={{
 //                                         borderTopColor: 'transparent',
 //                                         borderBottomColor: 'white',
@@ -4405,24 +3599,24 @@ export default AddWithdraw;
 //                                         borderRightColor: formData.notes ? '#a47d52' : '#ef4444',
 //                                         borderWidth: '2px',
 //                                         borderStyle: 'solid',
-//                                         boxShadow: formData.notes ? '0 0 0 3px rgba(164, 125, 82, 0.12)' : '0 0 0 3px rgba(239, 68, 68, 0.08)'
+//                                         boxShadow: formData.notes
+//                                             ? '0 0 0 3px rgba(164, 125, 82, 0.12)'
+//                                             : '0 0 0 3px rgba(239, 68, 68, 0.08)',
 //                                     }}
 //                                     placeholder="ملاحظات إضافية..."
 //                                     disabled={loading}
 //                                 />
 //                             </div>
-
-//                             {/* Signatures section HIDDEN in add mode */}
 //                         </>
 //                     )}
 
-//                     {/* Buttons */}
-//                     <div className="flex gap-3 pt-4 border-t border-gray-200">
+//                     {/* BUTTONS */}
+//                     <div className="flex flex-col-reverse sm:flex-row gap-3 pt-5 border-t border-slate-200 sticky bottom-0 bg-white/95 backdrop-blur-sm">
 //                         {isEditMode ? (
 //                             <button
 //                                 type="submit"
 //                                 disabled={loading}
-//                                 className={`cursor-pointer flex-1 bg-[#a47d52] text-white px-6 py-3 rounded-lg font-bold transition-all duration-300 hover:bg-[#8a6a44] hover:scale-[1.02] active:scale-95 ${
+//                                 className={`cursor-pointer flex-1 min-h-12 bg-[#1e3a8a] text-white px-6 py-3 rounded-xs font-bold shadow-md shadow-[#1e3a8a]/20 transition-all duration-200 hover:bg-[#172554] hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 ${
 //                                     loading ? 'opacity-70 cursor-not-allowed' : ''
 //                                 }`}
 //                             >
@@ -4444,7 +3638,7 @@ export default AddWithdraw;
 //                                     ref={submitButtonRef}
 //                                     type="submit"
 //                                     disabled={loading}
-//                                     className={`cursor-pointer flex-1 bg-[#a47d52] text-white px-6 py-3 rounded-lg font-bold transition-all duration-300 hover:bg-[#8a6a44] hover:scale-[1.02] active:scale-95 ${
+//                                     className={`cursor-pointer flex-1 min-h-12 bg-[#1e3a8a] text-white px-6 py-3 rounded-xs font-bold shadow-md shadow-[#1e3a8a]/20 transition-all duration-200 hover:bg-[#172554] hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 ${
 //                                         loading ? 'opacity-70 cursor-not-allowed' : ''
 //                                     }`}
 //                                 >
@@ -4463,7 +3657,7 @@ export default AddWithdraw;
 //                                 <button
 //                                     type="button"
 //                                     onClick={handleClose}
-//                                     className="cursor-pointer px-6 py-3 rounded-lg border-2 border-gray-300 text-gray-700 font-bold hover:bg-gray-50 transition-all duration-200"
+//                                     className="cursor-pointer w-full sm:w-auto min-h-12 px-6 py-3 rounded-xs bg-white text-red-700 font-bold shadow-md shadow-[#1e3a8a]/20 transition-all duration-200 hover:bg-[#172554] hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0"
 //                                     disabled={loading}
 //                                 >
 //                                     إلغاء

@@ -30,6 +30,13 @@ const DEFAULT_PERMISSIONS = {
     update_lead_stage: false,
     update_lead_responsible: false,
     delete_lead: false,
+    
+    // Locations
+    view_all_AdZone: false,
+    view_all_area: false,
+    view_all_zone: false,
+    view_all_sector: false,
+    view_all_ownership: false,
 
     // CRM Listing
     view_all_listing: false,
@@ -38,6 +45,9 @@ const DEFAULT_PERMISSIONS = {
     update_listing: false,
     delete_listing: false,
     confirm_listing: false,
+
+    dashboard_all_listing: false,
+    dashboard_my_listing: false,
     
     // CRM Listing Owners
     view_all_listing_owners: false,
@@ -45,6 +55,14 @@ const DEFAULT_PERMISSIONS = {
     create_new_listing_owners: false,
     update_listing_owners: false,
     delete_listing_owners: false,
+
+    // Summary Listing
+    view_all_agent_listing: false,
+    view_all_agent_listing_summary: false,
+    create_new_listing_agent: false,
+    update_listing_agent: false,
+    delete_listing_agent: false,
+
 
     // ✅ ADDED: Archive Owners (Pluralized)
     view_all_archive_owners: false,
@@ -66,6 +84,12 @@ const DEFAULT_PERMISSIONS = {
     update_permit_number: false,
     delete_permit_number: false,
 
+    // Interviews
+    view_all_interviews: false,
+    create_new_interview: false,
+    update_interview: false,
+    delete_interview: false,
+    
 };
 
 const PermissionsContext = createContext(null);

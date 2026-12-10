@@ -20,13 +20,20 @@ import {
     FaFileAlt,
     FaRegBuilding,
     FaArchive,
-    FaMapMarkerAlt, // ✅ added for archive properties
+    FaMapMarkerAlt,
+    FaCalendarAlt,
+    FaChartBar,
+    FaClipboardList,
+    FaGlobe,
+    FaCity,
+    FaThLarge,
+    FaHandshake,
 } from 'react-icons/fa';
 
 const BASE = import.meta.env.VITE_DJANGO_BASE_URL;
 
 // =========================================================
-// PERMISSION FIELDS CONFIG (moved outside component)
+// PERMISSION FIELDS CONFIG
 // =========================================================
 const PERMISSION_FIELDS = [
     // Core
@@ -57,6 +64,8 @@ const PERMISSION_FIELDS = [
     { key: 'update_listing', label: 'تعديل العقار', description: 'السماح بتعديل بيانات العقار', Icon: FaEdit },
     { key: 'delete_listing', label: 'حذف العقار', description: 'السماح بحذف العقار نهائياً', Icon: FaTrashAlt },
     { key: 'confirm_listing', label: 'تأكيد العقار', description: 'السماح بتأكيد حالة العقار', Icon: FaCheck },
+    { key: 'dashboard_all_listing', label: 'عرض لوحه تحكم العقارات', description: 'السماح بالعرض', Icon: FaCheck },
+    { key: 'dashboard_my_listing', label: 'عرض لوحه تحكم عقاراتي', description: 'السماح بالعرض', Icon: FaCheck },
 
     // CRM Listing Owners
     { key: 'view_all_listing_owners', label: 'عرض جميع الملاك', description: 'السماح بعرض جميع ملاك العقارات', Icon: FaRegBuilding },
@@ -65,6 +74,13 @@ const PERMISSION_FIELDS = [
     { key: 'update_listing_owners', label: 'تعديل بيانات المالك', description: 'السماح بتعديل بيانات مالك العقار', Icon: FaEdit },
     { key: 'delete_listing_owners', label: 'حذف المالك', description: 'السماح بحذف مالك العقار نهائياً', Icon: FaTrashAlt },
 
+    // Agent Listings (Summary Listing)
+    { key: 'view_all_agent_listing', label: 'عرض جميع عقارات الوكلاء', description: 'السماح بعرض جميع عقارات الوكلاء في النظام', Icon: FaClipboardList },
+    { key: 'view_all_agent_listing_summary', label: 'عرض ملخص عقارات الوكلاء', description: 'السماح بعرض ملخص إحصائي لعقارات الوكلاء', Icon: FaChartBar },
+    { key: 'create_new_listing_agent', label: 'إضافة عقار وكيل', description: 'السماح بإضافة عقار جديد لوكلاء العقارات', Icon: FaPlusCircle },
+    { key: 'update_listing_agent', label: 'تعديل عقار وكيل', description: 'السماح بتعديل بيانات عقار الوكيل', Icon: FaEdit },
+    { key: 'delete_listing_agent', label: 'حذف عقار وكيل', description: 'السماح بحذف عقار الوكيل نهائياً', Icon: FaTrashAlt },
+
     // CRM Archive Owners
     { key: 'view_all_archive_owners', label: 'عرض جميع ملاك الأرشيف', description: 'السماح بعرض جميع ملاك الأرشيف في النظام', Icon: FaArchive },
     { key: 'view_my_archive_owners', label: 'عرض ملاك أرشيفي فقط', description: 'السماح بعرض ملاك الأرشيف المخصصين له فقط', Icon: FaUserTag },
@@ -72,18 +88,31 @@ const PERMISSION_FIELDS = [
     { key: 'update_bulk_responsibility_archive_owners', label: 'تعديل مسؤولية الأرشيف', description: 'السماح بتعديل مسؤولية ملاك الأرشيف بشكل جماعي', Icon: FaExchangeAlt },
     { key: 'delete_bulk_archive_owners', label: 'حذف ملاك الأرشيف', description: 'السماح بحذف ملاك الأرشيف بشكل جماعي', Icon: FaTrashAlt },
 
-    // ✅ ADDED: CRM Archive Properties
+    // CRM Archive Properties
     { key: 'view_all_archive_properties', label: 'عرض جميع عقارات الأرشيف', description: 'السماح بعرض جميع عقارات الأرشيف في النظام', Icon: FaArchive },
     { key: 'view_my_archive_properties', label: 'عرض عقارات أرشيفي فقط', description: 'السماح بعرض عقارات الأرشيف المخصصة له فقط', Icon: FaUserTag },
     { key: 'create_bulk_archive_properties', label: 'إضافة عقارات الأرشيف', description: 'السماح بإضافة عقارات إلى الأرشيف بشكل جماعي', Icon: FaPlusCircle },
     { key: 'update_bulk_responsibility_archive_properties', label: 'تعديل مسؤولية عقارات الأرشيف', description: 'السماح بتعديل مسؤولية عقارات الأرشيف بشكل جماعي', Icon: FaExchangeAlt },
     { key: 'delete_bulk_archive_properties', label: 'حذف عقارات الأرشيف', description: 'السماح بحذف عقارات الأرشيف بشكل جماعي', Icon: FaTrashAlt },
 
-    // ✅ ADDED: Permit Numbers
+    // Interviews
+    { key: 'view_all_interviews', label: 'عرض جميع المقابلات', description: 'السماح بعرض جميع المقابلات في النظام', Icon: FaCalendarAlt },
+    { key: 'create_new_interview', label: 'إضافة مقابلة جديدة', description: 'السماح بإنشاء مقابلة جديدة', Icon: FaPlusCircle },
+    { key: 'update_interview', label: 'تعديل المقابلة', description: 'السماح بتعديل بيانات المقابلة', Icon: FaEdit },
+    { key: 'delete_interview', label: 'حذف المقابلة', description: 'السماح بحذف المقابلة نهائياً', Icon: FaTrashAlt },
+
+    // Permit Numbers
     { key: 'view_all_permit_numbers', label: 'عرض كل أرقام التراخيص', description: 'السماح بعرض جميع أرقام التراخيص', Icon: FaFileAlt },
     { key: 'create_new_permit_number', label: 'إضافة رقم ترخيص', description: 'السماح بإضافة رقم ترخيص جديد', Icon: FaPlusCircle },
     { key: 'update_permit_number', label: 'تعديل رقم ترخيص', description: 'السماح بتعديل بيانات رقم الترخيص', Icon: FaEdit },
     { key: 'delete_permit_number', label: 'حذف رقم ترخيص', description: 'السماح بحذف رقم الترخيص نهائياً', Icon: FaTrashAlt },
+
+    // ✅ ADDED: Location Hierarchy
+    { key: 'view_all_AdZone', label: 'عرض مناطق الإعلان', description: 'السماح بعرض جميع مناطق الإعلان (Ad Zones)', Icon: FaGlobe },
+    { key: 'view_all_area', label: 'عرض المناطق الفرعية', description: 'السماح بعرض جميع المناطق الفرعية (Areas)', Icon: FaMapMarkerAlt },
+    { key: 'view_all_zone', label: 'عرض الأحياء', description: 'السماح بعرض جميع الأحياء (Zones)', Icon: FaCity },
+    { key: 'view_all_sector', label: 'عرض القطاعات', description: 'السماح بعرض جميع القطاعات (Sectors)', Icon: FaThLarge },
+    { key: 'view_all_ownership', label: 'عرض أنواع الملكية', description: 'السماح بعرض جميع أنواع الملكية (Ownerships)', Icon: FaHandshake },
 ];
 
 // =========================================================
@@ -133,9 +162,6 @@ const SmallToggle = ({ checked, name, onChange, disabled }) => (
 const AddPermission = ({ onClose, permissionData, onSuccess }) => {
     const isEditMode = !!permissionData;
 
-    // =========================================================
-    // STATE
-    // =========================================================
     const [loading, setLoading] = useState(false);
     const [users, setUsers] = useState([]);
     const [loadingUsers, setLoadingUsers] = useState(false);
@@ -145,14 +171,8 @@ const AddPermission = ({ onClose, permissionData, onSuccess }) => {
 
     const [formData, setFormData] = useState(DEFAULT_FORM_DATA);
 
-    // =========================================================
-    // FIELD STATUS
-    // =========================================================
     const isUserFilled = formData.user && formData.user !== '';
 
-    // =========================================================
-    // FIELD STYLING
-    // =========================================================
     const getFieldBorderColor = (isFilled, error) => {
         if (error) return '#ef4444';
         if (isFilled) return '#a47d52';
@@ -165,9 +185,6 @@ const AddPermission = ({ onClose, permissionData, onSuccess }) => {
         return '0 0 0 3px rgba(239, 68, 68, 0.08)';
     };
 
-    // =========================================================
-    // FETCH USERS
-    // =========================================================
     const fetchUsers = async () => {
         setLoadingUsers(true);
         try {
@@ -209,9 +226,6 @@ const AddPermission = ({ onClose, permissionData, onSuccess }) => {
         }
     };
 
-    // =========================================================
-    // INITIAL LOAD / EDIT MODE POPULATION (config-driven)
-    // =========================================================
     useEffect(() => {
         fetchUsers();
 
@@ -232,9 +246,6 @@ const AddPermission = ({ onClose, permissionData, onSuccess }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [permissionData]);
 
-    // =========================================================
-    // HANDLE CHANGE
-    // =========================================================
     const handleChange = (e) => {
         const { name, value, type, checked } = e.target;
         setFormData((prev) => ({
@@ -244,9 +255,6 @@ const AddPermission = ({ onClose, permissionData, onSuccess }) => {
         setErrors((prev) => ({ ...prev, [name]: '' }));
     };
 
-    // =========================================================
-    // HANDLE SUBMIT (config-driven payload)
-    // =========================================================
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (loading) return;
@@ -343,9 +351,6 @@ const AddPermission = ({ onClose, permissionData, onSuccess }) => {
         }
     };
 
-    // =========================================================
-    // HANDLE CLOSE
-    // =========================================================
     const handleClose = () => {
         if (loading) return;
         setFormData(buildDefaultFormData());
@@ -353,9 +358,6 @@ const AddPermission = ({ onClose, permissionData, onSuccess }) => {
         onClose?.();
     };
 
-    // =========================================================
-    // RENDER
-    // =========================================================
     return (
         <>
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-md p-2 sm:p-4">
@@ -363,7 +365,6 @@ const AddPermission = ({ onClose, permissionData, onSuccess }) => {
                     dir="rtl"
                     className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-3xl max-h-[95vh] sm:max-h-[92vh] overflow-hidden border border-white/60"
                 >
-                    {/* HEADER */}
                     <div className="flex justify-between items-center gap-4 px-4 py-4 sm:px-6 sm:py-5 border-b border-slate-200 sticky top-0 z-20 bg-white/95 backdrop-blur-xl shadow-sm">
                         <div>
                             <h3 className="text-lg sm:text-xl md:text-2xl font-extrabold text-slate-800 tracking-tight">
@@ -390,12 +391,10 @@ const AddPermission = ({ onClose, permissionData, onSuccess }) => {
                         </button>
                     </div>
 
-                    {/* FORM */}
                     <form
                         onSubmit={handleSubmit}
                         className="p-4 sm:p-6 md:p-7 space-y-5 sm:space-y-6 bg-slate-50/70 overflow-y-auto max-h-[calc(95vh-76px)] sm:max-h-[calc(92vh-80px)] no-scrollbar"
                     >
-                        {/* EDIT MODE INFO */}
                         {isEditMode && (
                             <div className="bg-white border border-[#a47d52]/20 rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
                                 <div className="flex gap-3 items-center text-sm bg-slate-50 rounded-xl px-3 py-2.5">
@@ -417,7 +416,6 @@ const AddPermission = ({ onClose, permissionData, onSuccess }) => {
                             </div>
                         )}
 
-                        {/* CREATE MODE — USER DROPDOWN */}
                         {!isEditMode && (
                             <div className="space-y-1.5">
                                 <label className="block text-sm font-semibold text-slate-700">
@@ -469,7 +467,6 @@ const AddPermission = ({ onClose, permissionData, onSuccess }) => {
                             </div>
                         )}
 
-                        {/* PERMISSION TOGGLES */}
                         <div className="space-y-3 pt-2 border-t border-slate-200">
                             <div className="flex items-center gap-2 mb-3">
                                 <FaShieldAlt className="text-[#a47d52] text-sm" />
@@ -522,7 +519,6 @@ const AddPermission = ({ onClose, permissionData, onSuccess }) => {
                             </div>
                         </div>
 
-                        {/* BUTTONS */}
                         <div className="flex flex-col-reverse sm:flex-row gap-3 pt-5 border-t border-slate-200 sticky bottom-0 bg-slate-50/95 backdrop-blur-sm">
                             <button
                                 type="submit"
@@ -590,12 +586,16 @@ export default AddPermission;
 //     FaFileAlt,
 //     FaRegBuilding,
 //     FaArchive,
+//     FaMapMarkerAlt,
+//     FaCalendarAlt,
+//     FaChartBar,
+//     FaClipboardList,
 // } from 'react-icons/fa';
 
 // const BASE = import.meta.env.VITE_DJANGO_BASE_URL;
 
 // // =========================================================
-// // PERMISSION FIELDS CONFIG (moved outside component)
+// // PERMISSION FIELDS CONFIG
 // // =========================================================
 // const PERMISSION_FIELDS = [
 //     // Core
@@ -626,6 +626,8 @@ export default AddPermission;
 //     { key: 'update_listing', label: 'تعديل العقار', description: 'السماح بتعديل بيانات العقار', Icon: FaEdit },
 //     { key: 'delete_listing', label: 'حذف العقار', description: 'السماح بحذف العقار نهائياً', Icon: FaTrashAlt },
 //     { key: 'confirm_listing', label: 'تأكيد العقار', description: 'السماح بتأكيد حالة العقار', Icon: FaCheck },
+//     { key: 'dashboard_all_listing', label: 'عرض لوحه تحكم العقارات', description: 'السماح بالعرض', Icon: FaCheck },
+//     { key: 'dashboard_my_listing', label: 'عرض لوحه تحكم عقاراتي', description: 'السماح بالعرض', Icon: FaCheck },
 
 //     // CRM Listing Owners
 //     { key: 'view_all_listing_owners', label: 'عرض جميع الملاك', description: 'السماح بعرض جميع ملاك العقارات', Icon: FaRegBuilding },
@@ -634,12 +636,38 @@ export default AddPermission;
 //     { key: 'update_listing_owners', label: 'تعديل بيانات المالك', description: 'السماح بتعديل بيانات مالك العقار', Icon: FaEdit },
 //     { key: 'delete_listing_owners', label: 'حذف المالك', description: 'السماح بحذف مالك العقار نهائياً', Icon: FaTrashAlt },
 
-//     // ✅ ADDED: CRM Archive Owners
+//     // Agent Listings (Summary Listing)
+//     { key: 'view_all_agent_listing', label: 'عرض جميع عقارات الوكلاء', description: 'السماح بعرض جميع عقارات الوكلاء في النظام', Icon: FaClipboardList },
+//     { key: 'view_all_agent_listing_summary', label: 'عرض ملخص عقارات الوكلاء', description: 'السماح بعرض ملخص إحصائي لعقارات الوكلاء', Icon: FaChartBar },
+//     { key: 'create_new_listing_agent', label: 'إضافة عقار وكيل', description: 'السماح بإضافة عقار جديد لوكلاء العقارات', Icon: FaPlusCircle },
+//     { key: 'update_listing_agent', label: 'تعديل عقار وكيل', description: 'السماح بتعديل بيانات عقار الوكيل', Icon: FaEdit },
+//     { key: 'delete_listing_agent', label: 'حذف عقار وكيل', description: 'السماح بحذف عقار الوكيل نهائياً', Icon: FaTrashAlt },
+
+//     // CRM Archive Owners
 //     { key: 'view_all_archive_owners', label: 'عرض جميع ملاك الأرشيف', description: 'السماح بعرض جميع ملاك الأرشيف في النظام', Icon: FaArchive },
 //     { key: 'view_my_archive_owners', label: 'عرض ملاك أرشيفي فقط', description: 'السماح بعرض ملاك الأرشيف المخصصين له فقط', Icon: FaUserTag },
 //     { key: 'create_bulk_archive_owners', label: 'إضافة ملاك الأرشيف', description: 'السماح بإضافة ملاك إلى الأرشيف بشكل جماعي', Icon: FaPlusCircle },
 //     { key: 'update_bulk_responsibility_archive_owners', label: 'تعديل مسؤولية الأرشيف', description: 'السماح بتعديل مسؤولية ملاك الأرشيف بشكل جماعي', Icon: FaExchangeAlt },
 //     { key: 'delete_bulk_archive_owners', label: 'حذف ملاك الأرشيف', description: 'السماح بحذف ملاك الأرشيف بشكل جماعي', Icon: FaTrashAlt },
+
+//     // CRM Archive Properties
+//     { key: 'view_all_archive_properties', label: 'عرض جميع عقارات الأرشيف', description: 'السماح بعرض جميع عقارات الأرشيف في النظام', Icon: FaArchive },
+//     { key: 'view_my_archive_properties', label: 'عرض عقارات أرشيفي فقط', description: 'السماح بعرض عقارات الأرشيف المخصصة له فقط', Icon: FaUserTag },
+//     { key: 'create_bulk_archive_properties', label: 'إضافة عقارات الأرشيف', description: 'السماح بإضافة عقارات إلى الأرشيف بشكل جماعي', Icon: FaPlusCircle },
+//     { key: 'update_bulk_responsibility_archive_properties', label: 'تعديل مسؤولية عقارات الأرشيف', description: 'السماح بتعديل مسؤولية عقارات الأرشيف بشكل جماعي', Icon: FaExchangeAlt },
+//     { key: 'delete_bulk_archive_properties', label: 'حذف عقارات الأرشيف', description: 'السماح بحذف عقارات الأرشيف بشكل جماعي', Icon: FaTrashAlt },
+
+//     // Interviews
+//     { key: 'view_all_interviews', label: 'عرض جميع المقابلات', description: 'السماح بعرض جميع المقابلات في النظام', Icon: FaCalendarAlt },
+//     { key: 'create_new_interview', label: 'إضافة مقابلة جديدة', description: 'السماح بإنشاء مقابلة جديدة', Icon: FaPlusCircle },
+//     { key: 'update_interview', label: 'تعديل المقابلة', description: 'السماح بتعديل بيانات المقابلة', Icon: FaEdit },
+//     { key: 'delete_interview', label: 'حذف المقابلة', description: 'السماح بحذف المقابلة نهائياً', Icon: FaTrashAlt },
+
+//     // Permit Numbers
+//     { key: 'view_all_permit_numbers', label: 'عرض كل أرقام التراخيص', description: 'السماح بعرض جميع أرقام التراخيص', Icon: FaFileAlt },
+//     { key: 'create_new_permit_number', label: 'إضافة رقم ترخيص', description: 'السماح بإضافة رقم ترخيص جديد', Icon: FaPlusCircle },
+//     { key: 'update_permit_number', label: 'تعديل رقم ترخيص', description: 'السماح بتعديل بيانات رقم الترخيص', Icon: FaEdit },
+//     { key: 'delete_permit_number', label: 'حذف رقم ترخيص', description: 'السماح بحذف رقم الترخيص نهائياً', Icon: FaTrashAlt },
 // ];
 
 // // =========================================================
@@ -656,7 +684,7 @@ export default AddPermission;
 // const DEFAULT_FORM_DATA = buildDefaultFormData();
 
 // // =========================================================
-// // SMALL TOGGLE SWITCH (inline for the modal)
+// // SMALL TOGGLE SWITCH
 // // =========================================================
 // const SmallToggle = ({ checked, name, onChange, disabled }) => (
 //     <div
@@ -689,9 +717,6 @@ export default AddPermission;
 // const AddPermission = ({ onClose, permissionData, onSuccess }) => {
 //     const isEditMode = !!permissionData;
 
-//     // =========================================================
-//     // STATE
-//     // =========================================================
 //     const [loading, setLoading] = useState(false);
 //     const [users, setUsers] = useState([]);
 //     const [loadingUsers, setLoadingUsers] = useState(false);
@@ -701,14 +726,8 @@ export default AddPermission;
 
 //     const [formData, setFormData] = useState(DEFAULT_FORM_DATA);
 
-//     // =========================================================
-//     // FIELD STATUS
-//     // =========================================================
 //     const isUserFilled = formData.user && formData.user !== '';
 
-//     // =========================================================
-//     // FIELD STYLING
-//     // =========================================================
 //     const getFieldBorderColor = (isFilled, error) => {
 //         if (error) return '#ef4444';
 //         if (isFilled) return '#a47d52';
@@ -721,9 +740,6 @@ export default AddPermission;
 //         return '0 0 0 3px rgba(239, 68, 68, 0.08)';
 //     };
 
-//     // =========================================================
-//     // FETCH USERS
-//     // =========================================================
 //     const fetchUsers = async () => {
 //         setLoadingUsers(true);
 //         try {
@@ -765,9 +781,6 @@ export default AddPermission;
 //         }
 //     };
 
-//     // =========================================================
-//     // INITIAL LOAD / EDIT MODE POPULATION (config-driven)
-//     // =========================================================
 //     useEffect(() => {
 //         fetchUsers();
 
@@ -788,9 +801,6 @@ export default AddPermission;
 //         // eslint-disable-next-line react-hooks/exhaustive-deps
 //     }, [permissionData]);
 
-//     // =========================================================
-//     // HANDLE CHANGE
-//     // =========================================================
 //     const handleChange = (e) => {
 //         const { name, value, type, checked } = e.target;
 //         setFormData((prev) => ({
@@ -800,9 +810,6 @@ export default AddPermission;
 //         setErrors((prev) => ({ ...prev, [name]: '' }));
 //     };
 
-//     // =========================================================
-//     // HANDLE SUBMIT (config-driven payload)
-//     // =========================================================
 //     const handleSubmit = async (e) => {
 //         e.preventDefault();
 //         if (loading) return;
@@ -830,7 +837,6 @@ export default AddPermission;
 //                 return;
 //             }
 
-//             // Build payload from config — no manual field listing needed
 //             const submitData = {};
 //             PERMISSION_FIELDS.forEach((field) => {
 //                 submitData[field.key] = !!formData[field.key];
@@ -900,9 +906,6 @@ export default AddPermission;
 //         }
 //     };
 
-//     // =========================================================
-//     // HANDLE CLOSE
-//     // =========================================================
 //     const handleClose = () => {
 //         if (loading) return;
 //         setFormData(buildDefaultFormData());
@@ -910,9 +913,6 @@ export default AddPermission;
 //         onClose?.();
 //     };
 
-//     // =========================================================
-//     // RENDER
-//     // =========================================================
 //     return (
 //         <>
 //             <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-md p-2 sm:p-4">
@@ -920,7 +920,6 @@ export default AddPermission;
 //                     dir="rtl"
 //                     className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-3xl max-h-[95vh] sm:max-h-[92vh] overflow-hidden border border-white/60"
 //                 >
-//                     {/* HEADER */}
 //                     <div className="flex justify-between items-center gap-4 px-4 py-4 sm:px-6 sm:py-5 border-b border-slate-200 sticky top-0 z-20 bg-white/95 backdrop-blur-xl shadow-sm">
 //                         <div>
 //                             <h3 className="text-lg sm:text-xl md:text-2xl font-extrabold text-slate-800 tracking-tight">
@@ -947,12 +946,10 @@ export default AddPermission;
 //                         </button>
 //                     </div>
 
-//                     {/* FORM */}
 //                     <form
 //                         onSubmit={handleSubmit}
 //                         className="p-4 sm:p-6 md:p-7 space-y-5 sm:space-y-6 bg-slate-50/70 overflow-y-auto max-h-[calc(95vh-76px)] sm:max-h-[calc(92vh-80px)] no-scrollbar"
 //                     >
-//                         {/* EDIT MODE INFO */}
 //                         {isEditMode && (
 //                             <div className="bg-white border border-[#a47d52]/20 rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
 //                                 <div className="flex gap-3 items-center text-sm bg-slate-50 rounded-xl px-3 py-2.5">
@@ -974,7 +971,6 @@ export default AddPermission;
 //                             </div>
 //                         )}
 
-//                         {/* CREATE MODE — USER DROPDOWN */}
 //                         {!isEditMode && (
 //                             <div className="space-y-1.5">
 //                                 <label className="block text-sm font-semibold text-slate-700">
@@ -1026,7 +1022,6 @@ export default AddPermission;
 //                             </div>
 //                         )}
 
-//                         {/* PERMISSION TOGGLES — config-driven */}
 //                         <div className="space-y-3 pt-2 border-t border-slate-200">
 //                             <div className="flex items-center gap-2 mb-3">
 //                                 <FaShieldAlt className="text-[#a47d52] text-sm" />
@@ -1079,7 +1074,6 @@ export default AddPermission;
 //                             </div>
 //                         </div>
 
-//                         {/* BUTTONS */}
 //                         <div className="flex flex-col-reverse sm:flex-row gap-3 pt-5 border-t border-slate-200 sticky bottom-0 bg-slate-50/95 backdrop-blur-sm">
 //                             <button
 //                                 type="submit"

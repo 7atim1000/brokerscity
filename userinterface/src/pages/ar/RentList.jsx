@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, forwardRef } from "react";
+import { useNavigate } from "react-router-dom"; // ✅ Added for Back button
 import toast from "react-hot-toast";
 import { Toaster } from "react-hot-toast";
 
@@ -20,6 +21,7 @@ import {
     FiCheckCircle,
     FiClock,
     FiXCircle,
+    FiArrowLeft, // ✅ Added for Back button
 } from "react-icons/fi";
 import { FaChevronLeft, FaChevronRight } from "react-icons/fa";
 
@@ -110,105 +112,105 @@ const PdfRenderTarget = forwardRef(({ rents, generatedAt }, ref) => {
                     <col style={{ width: "120px" }} /> {/* Installment Amt Column */}
                 </colgroup>
                 <thead>
-                    <tr style={{ backgroundColor: "#a47d52" }}>
+                    <tr style={{ backgroundColor: "#1e3a8a" }}>
                          
                         <th style={thPdf}>
-                          <div className="flex items-center justify-center  pb-3 w-full text-center">
+                          <div className="flex items-center justify-center pb-3 w-full text-center text-white">
                             Unit #
                           </div>
                         </th>
                         
                         <th style={thPdf}>
-                            <div className="flex items-center justify-center  pb-3 w-full text-center">
+                            <div className="flex items-center justify-center pb-3 w-full text-center text-white">
                               Tenant Name
                           </div>
                         </th>
                         <th style={thPdf}>
-                            <div className="flex items-center justify-center  pb-3 w-full text-center">
+                            <div className="flex items-center justify-center pb-3 w-full text-center text-white">
                               Unit Type
                           </div>
                         </th>
                         <th style={thPdf}>
-                            <div className="flex items-center justify-center  pb-3 w-full text-center">
+                            <div className="flex items-center justify-center pb-3 w-full text-center text-white">
                               Rooms No
                           </div>
                         </th>
-                        <th style={thPdf}><div className="flex items-center justify-center  pb-3 w-full text-center">
+                        <th style={thPdf}>
+                            <div className="flex items-center justify-center pb-3 w-full text-center text-white">
                               Start Date
-                          </div>
+                            </div>
                         </th>
                         <th style={thPdf}>
-                            <div className="flex items-center justify-center  pb-3 w-full text-center">
+                            <div className="flex items-center justify-center pb-3 w-full text-center text-white">
                               End Date
-                          </div>
+                            </div>
                         </th>
                         <th style={thPdf}>
-                            <div className="flex items-center justify-center  pb-3 w-full text-center">
+                            <div className="flex items-center justify-center pb-3 w-full text-center text-white">
                               Rent Amount
-                          </div>
+                            </div>
                         </th>
                         <th style={thPdf}>
-                            <div className="flex items-center justify-center  pb-3 w-full text-center">
+                            <div className="flex items-center justify-center pb-3 w-full text-center text-white">
                               Installment Amt
-                          </div>
+                            </div>
                         </th>
                     </tr>
                 </thead>
                 
-              
                 <tbody>
-    {rents.map((r, index) => (
-        <tr key={r.id} style={{ backgroundColor: index % 2 === 0 ? "#FFFFFF" : "#F9FAFB" }}>
-            
-            <td style={tdPdf}>
-                <div className="flex items-center justify-center  pb-4 w-full text-center">
-                    {r.unit_display || "—"}
-                </div>
-            </td>
-            
-            <td style={tdPdf}>
-                <div className="flex items-center justify-center  pb-4 w-full text-center">
-                    {r.tenant_name || "—"}
-                </div>
-            </td>
-            
-            <td style={tdPdf}>
-                <div className="flex items-center justify-center  pb-4 w-full text-center">
-                    {r.unit_type || "—"}
-                </div>
-            </td>
-            <td style={tdPdf}>
-                <div className="flex items-center justify-center  pb-4 w-full text-center">
-                    {r.unit_kind || "—"}
-                </div>
-            </td>
-            <td style={tdPdf}>
-                <div className="flex items-center justify-center  pb-4 w-full text-center">
-                    {formatDate(r.start_date)}
-                </div>
-            </td>
-            
-            <td style={tdPdf}>
-                <div className="flex items-center justify-center  pb-4 w-full text-center">
-                    {formatDate(r.end_date)}
-                </div>
-            </td>
-            
-            <td style={tdPdf}>
-                <div className="flex items-center justify-center pb-4 w-full text-center">
-                    {formatAmount(r.unit_price)}
-                </div>
-            </td>
-            
-            <td style={tdPdf}>
-                <div className="flex items-center justify-center pb-4 w-full text-center">
-                    {formatAmount(r.installment_amount)}
-                </div>
-            </td>
-            
-        </tr>
-    ))}
-</tbody>
+                    {rents.map((r, index) => (
+                        <tr key={r.id} style={{ backgroundColor: index % 2 === 0 ? "#FFFFFF" : "#F9FAFB" }}>
+                            
+                            <td style={tdPdf}>
+                                <div className="flex items-center justify-center pb-4 w-full text-center">
+                                    {r.unit_display || "—"}
+                                </div>
+                            </td>
+                            
+                            <td style={tdPdf}>
+                                <div className="flex items-center justify-center pb-4 w-full text-center">
+                                    {r.tenant_name || "—"}
+                                </div>
+                            </td>
+                            
+                            <td style={tdPdf}>
+                                <div className="flex items-center justify-center pb-4 w-full text-center">
+                                    {r.unit_type || "—"}
+                                </div>
+                            </td>
+                            <td style={tdPdf}>
+                                <div className="flex items-center justify-center pb-4 w-full text-center">
+                                    {r.unit_kind || "—"}
+                                </div>
+                            </td>
+                            <td style={tdPdf}>
+                                <div className="flex items-center justify-center pb-4 w-full text-center">
+                                    {formatDate(r.start_date)}
+                                </div>
+                            </td>
+                            
+                            <td style={tdPdf}>
+                                <div className="flex items-center justify-center pb-4 w-full text-center">
+                                    {formatDate(r.end_date)}
+                                </div>
+                            </td>
+                            
+                            <td style={tdPdf}>
+                                <div className="flex items-center justify-center pb-4 w-full text-center">
+                                    {formatAmount(r.unit_price)}
+                                </div>
+                            </td>
+                            
+                            <td style={tdPdf}>
+                                <div className="flex items-center justify-center pb-4 w-full text-center">
+                                    {formatAmount(r.installment_amount)}
+                                </div>
+                            </td>
+                            
+                        </tr>
+                    ))}
+                </tbody>
             </table>
 
             {/* ✅ FOOTER */}
@@ -231,12 +233,11 @@ const thPdf = {
     margin: "1px 1px", 
     fontSize: 12, 
     fontWeight: "bold", 
-    color: "#000", 
+    color: "#fff", 
     textAlign: "center",         
     verticalAlign: "middle",     
     whiteSpace: "nowrap",
     height: "30px"  
-               
 };
 
 const tdPdf = { 
@@ -255,6 +256,8 @@ const tdPdf = {
    MAIN COMPONENT
 ============================================================= */
 const RentList = () => {
+    const navigate = useNavigate(); // ✅ Added hook for back button
+
     const [rents, setRents] = useState([]);
     const [loading, setLoading] = useState(false);
 
@@ -269,7 +272,6 @@ const RentList = () => {
 
     // PDF State
     const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
-    const [pdfReady, setPdfReady] = useState(false);
     const renderRef = useRef(null);
     const isGeneratingRef = useRef(false);
 
@@ -307,20 +309,10 @@ const RentList = () => {
         }
     };
 
+    // ✅ Performance Fix: Removed the font loading block from initial useEffect.
+    // The page will now render instantly. Fonts load on-demand when generating the PDF.
     useEffect(() => {
         fetchRents();
-        
-        const ensureFonts = async () => {
-            if (document.fonts?.ready) {
-                try {
-                    await document.fonts.load("700 16px Cairo");
-                    await document.fonts.load("400 16px Cairo");
-                } catch {}
-                await document.fonts.ready;
-            }
-            setPdfReady(true);
-        };
-        ensureFonts();
     }, []);
 
     /* =========================================================
@@ -412,10 +404,10 @@ const RentList = () => {
     const getCardBgColor = (rent) => {
         const today = new Date();
         const end = rent.end_date ? new Date(rent.end_date) : null;
-        if (!end) return "bg-white border-[#e9e6e1]";
+        if (!end) return "bg-white border-gray-100";
         if (today > end) return "bg-red-50 border-red-200";
         if (getDaysRemaining(rent.end_date) <= 90) return "bg-yellow-50 border-yellow-200";
-        return "bg-white border-[#e9e6e1]";
+        return "bg-white border-gray-100";
     };
 
     /* =========================================================
@@ -470,77 +462,86 @@ const RentList = () => {
     });
 
     const handleDownloadPDF = async () => {
-    if (!filteredRents || filteredRents.length === 0) return toast.warning("لا توجد بيانات لتصديرها");
-    if (isGeneratingRef.current || !renderRef.current) return;
+        if (!filteredRents || filteredRents.length === 0) return toast.warning("لا توجد بيانات لتصديرها");
+        if (isGeneratingRef.current || !renderRef.current) return;
 
-    isGeneratingRef.current = true;
-    setIsGeneratingPdf(true);
+        isGeneratingRef.current = true;
+        setIsGeneratingPdf(true);
 
-    try {
-        const node = renderRef.current;
-        const scale = 3.0; 
-        
-        const canvas = await html2canvas(node, {
-            scale,
-            useCORS: true,
-            backgroundColor: "#ffffff",
-            logging: false,
-            windowWidth: node.scrollWidth,
-            windowHeight: node.scrollHeight,
-        });
+        try {
+            // ✅ Ensure fonts are loaded right before taking the screenshot
+            if (document.fonts?.ready) {
+                try {
+                    await document.fonts.load("700 16px Cairo");
+                    await document.fonts.load("400 16px Cairo");
+                } catch {}
+                await document.fonts.ready;
+            }
 
-        const doc = new jsPDF({
-            orientation: "landscape",
-            unit: "mm",
-            format: "a4",
-            compress: true,
-        });
+            const node = renderRef.current;
+            const scale = 3.0; 
+            
+            const canvas = await html2canvas(node, {
+                scale,
+                useCORS: true,
+                backgroundColor: "#ffffff",
+                logging: false,
+                windowWidth: node.scrollWidth,
+                windowHeight: node.scrollHeight,
+            });
 
-        const pageW = doc.internal.pageSize.getWidth();
-        const pageH = doc.internal.pageSize.getHeight();
-        const imgData = canvas.toDataURL("image/jpeg", 0.95);
-        
-        // Calculate total pages
-        const imgHeightInMm = (canvas.height * pageW) / canvas.width;
-        let heightLeft = imgHeightInMm;
-        let position = 0;
+            const doc = new jsPDF({
+                orientation: "landscape",
+                unit: "mm",
+                format: "a4",
+                compress: true,
+            });
 
-        // Add first page
-        doc.addImage(imgData, "JPEG", 0, position, pageW, imgHeightInMm, undefined, "FAST");
-        
-        // ✅ Add Footer on Page 1
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(7.5);
-        doc.setTextColor(164, 125, 82);
-        doc.text("BROKER CITY PROPERTIES", pageW / 2, pageH - 5, { align: "center" });
+            const pageW = doc.internal.pageSize.getWidth();
+            const pageH = doc.internal.pageSize.getHeight();
+            const imgData = canvas.toDataURL("image/jpeg", 0.95);
+            
+            // Calculate total pages
+            const imgHeightInMm = (canvas.height * pageW) / canvas.width;
+            let heightLeft = imgHeightInMm;
+            let position = 0;
 
-        heightLeft -= pageH;
-
-        // Add subsequent pages
-        while (heightLeft > 0) {
-            position = heightLeft - imgHeightInMm; 
-            doc.addPage();
+            // Add first page
             doc.addImage(imgData, "JPEG", 0, position, pageW, imgHeightInMm, undefined, "FAST");
             
-            // ✅ Add Footer on every new page
+            // ✅ Add Footer on Page 1
             doc.setFont("helvetica", "bold");
             doc.setFontSize(7.5);
-            doc.setTextColor(164, 125, 82);
+            doc.setTextColor(30, 58, 138); // ✅ Navy Blue
             doc.text("BROKER CITY PROPERTIES", pageW / 2, pageH - 5, { align: "center" });
 
             heightLeft -= pageH;
-        }
 
-        doc.save(`Rents_Report_${new Date().toISOString().slice(0, 10)}.pdf`);
-        toast.success("✅ تم تحميل تقرير العقود");
-    } catch (err) {
-        console.error("PDF generation error:", err);
-        toast.error("❌ تعذر إنشاء ملف PDF");
-    } finally {
-        isGeneratingRef.current = false;
-        setIsGeneratingPdf(false);
-    }
-};
+            // Add subsequent pages
+            while (heightLeft > 0) {
+                position = heightLeft - imgHeightInMm; 
+                doc.addPage();
+                doc.addImage(imgData, "JPEG", 0, position, pageW, imgHeightInMm, undefined, "FAST");
+                
+                // ✅ Add Footer on every new page
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(7.5);
+                doc.setTextColor(30, 58, 138); // ✅ Navy Blue
+                doc.text("BROKER CITY PROPERTIES", pageW / 2, pageH - 5, { align: "center" });
+
+                heightLeft -= pageH;
+            }
+
+            doc.save(`Rents_Report_${new Date().toISOString().slice(0, 10)}.pdf`);
+            toast.success("✅ تم تحميل تقرير العقود");
+        } catch (err) {
+            console.error("PDF generation error:", err);
+            toast.error("❌ تعذر إنشاء ملف PDF");
+        } finally {
+            isGeneratingRef.current = false;
+            setIsGeneratingPdf(false);
+        }
+    };
 
 
     /* =========================================================
@@ -556,21 +557,21 @@ const RentList = () => {
                 const type = getUnitType(rent); 
 
                 return (
-                    <div key={rent.id} className={`border rounded-xl shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden hover:-translate-y-1 relative group ${getCardBgColor(rent)}`}>
+                    <div key={rent.id} className={`border rounded-xl shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden hover:-translate-y-1 relative group ${getCardBgColor(rent)}`}>
                         <button onClick={() => handleDelete(rent.id)} className="absolute top-3 left-3 p-2 rounded-full bg-white/80 hover:bg-red-100 hover:scale-110 z-10 shadow-sm" title="حذف">
                             <MdDeleteForever className="text-red-500 text-2xl" />
                         </button>
-                        <button onClick={() => handleEdit(rent)} className="absolute top-3 right-3 p-2 rounded-full bg-white/80 hover:bg-green-50 hover:scale-110 z-10 shadow-sm" title="تعديل">
-                            <CiEdit className="text-green-600 text-2xl" />
+                        <button onClick={() => handleEdit(rent)} className="absolute top-3 right-3 p-2 rounded-full bg-white/80 hover:bg-gray-100 hover:scale-110 z-10 shadow-sm" title="تعديل">
+                            <CiEdit className="text-[#1e3a8a] text-2xl" />
                         </button>
 
                         <div className="p-4 pt-14 flex flex-col items-center text-center">
                             <div className="w-full flex gap-3 items-center mb-4">
-                                <div className="w-14 h-14 rounded-full bg-white/60 border border-white flex items-center justify-center shrink-0">
-                                    <FiUser className="text-[#a47d52]" size={26} />
+                                <div className="w-14 h-14 rounded-full bg-[#f8f7f5] border border-gray-100 flex items-center justify-center shrink-0">
+                                    <FiUser className="text-[#1e3a8a]" size={26} />
                                 </div>
                                 <div className="flex-1 min-w-0 text-right ">
-                                    <h3 className="text-base font-extrabold text-[#7a5c3a] truncate">{tenant}</h3>
+                                    <h3 className="text-base font-extrabold text-gray-800 truncate">{tenant}</h3>
                                     <p className="text-xs text-gray-600 mt-1 truncate">{unit}</p>
                                     <p className="text-[10px] text-gray-500 mt-0.5 truncate flex items-center gap-1 bg-[#f8f7f5]">
                                         <FiTag /> {category}
@@ -609,7 +610,7 @@ const RentList = () => {
                             <div className="w-full grid grid-cols-2 gap-2 mb-3">
                                 <div className="bg-white/60 rounded-lg py-2 px-2 flex flex-col items-center">
                                     <p className="text-[10px] font-bold text-gray-500 mb-1">سعر الوحدة</p>
-                                    <p className="text-sm font-extrabold text-[#a47d52]" dir="ltr">{formatAmount(rent.unit_price)}</p>
+                                    <p className="text-sm font-extrabold text-[#1e3a8a]" dir="ltr">{formatAmount(rent.unit_price)}</p>
                                 </div>
                                 <div className="bg-white/60 rounded-lg py-2 px-2 flex flex-col items-center">
                                     <p className="text-[10px] font-bold text-gray-500 mb-1">عدد الأقساط</p>
@@ -617,16 +618,16 @@ const RentList = () => {
                                 </div>
                             </div>
 
-                            <div className="w-full border-t border-black/5 pt-3 mt-auto flex flex-col gap-2">
+                            <div className="w-full border-t border-gray-100 pt-3 mt-auto flex flex-col gap-2">
                                 <div className="flex gap-2">
-                                    <button onClick={() => handleDetails(rent)} className="flex-1 bg-white text-[#a47d52] py-2 px-2 rounded-sm font-extrabold text-xs hover:bg-[#f8f7f5] transition flex items-center justify-center gap-1 shadow-sm">
+                                    <button onClick={() => handleDetails(rent)} className="flex-1 bg-white border border-gray-200 text-[#1e3a8a] py-2 px-2 rounded-sm font-extrabold text-xs hover:bg-gray-50 transition flex items-center justify-center gap-1 shadow-sm">
                                         <FiEye size={14} /> التفاصيل
                                     </button>
-                                    <button onClick={() => handleEdit(rent)} className="flex-1 bg-green-600 text-white py-2 px-2 rounded-sm font-extrabold text-xs hover:bg-green-700 transition flex items-center justify-center gap-1 shadow-sm">
+                                    <button onClick={() => handleEdit(rent)} className="flex-1 bg-[#1e3a8a] text-white py-2 px-2 rounded-sm font-extrabold text-xs hover:bg-[#172554] transition flex items-center justify-center gap-1 shadow-sm">
                                         <CiEdit size={14} /> تعديل
                                     </button>
                                 </div>
-                                <button onClick={() => handleAddPayment(rent)} className="w-full bg-[#a47d52] text-white py-2 px-2 rounded-sm font-extrabold text-xs hover:bg-[#8a6a44] transition flex items-center justify-center gap-1 shadow-sm">
+                                <button onClick={() => handleAddPayment(rent)} className="w-full bg-[#1e3a8a] text-white py-2 px-2 rounded-sm font-extrabold text-xs hover:bg-[#172554] transition flex items-center justify-center gap-1 shadow-sm">
                                     <FiCreditCard size={14} /> إضافة دفعة شهرية
                                 </button>
                             </div>
@@ -642,29 +643,29 @@ const RentList = () => {
     ========================================================= */
     const renderTableView = () => (
         <div className="max-w-full mx-auto px-2 md:px-2">
-            <div className="bg-white rounded-xl shadow-lg overflow-hidden border border-gray-200">
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full text-right whitespace-nowrap">
-                        <thead className="bg-[#e9e6e1] text-[#a47d52]">
+                        <thead className="bg-[#f8f7f5] border-b border-gray-200">
                             <tr>
-                                <th className="px-4 py-4 text-sm font-bold">#</th>
-                                <th className="px-4 py-4 text-sm font-bold">المستأجر</th>
-                                <th className="px-4 py-4 text-sm font-bold">الوحدة</th>
-                                <th className="px-4 py-4 text-sm font-bold">التصنيف</th>
-                                <th className="px-4 py-4 text-sm font-bold">المالك</th>
-                                <th className="px-4 py-4 text-sm font-bold">النوع</th>
-                                <th className="px-4 py-4 text-sm font-bold">من تاريخ</th>
-                                <th className="px-4 py-4 text-sm font-bold">إلى تاريخ</th>
-                                <th className="px-4 py-4 text-sm font-bold">سعر الوحدة</th>
-                                <th className="px-4 py-4 text-sm font-bold">عدد الاقساط</th>
-                                <th className="px-4 py-4 text-sm font-bold">قيمة القسط</th>
-                                <th className="px-4 py-4 text-sm font-bold">الحالة</th>
-                                <th className="px-4 py-4 text-center text-sm font-bold">الإجراءات</th>
+                                <th className="px-4 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">#</th>
+                                <th className="px-4 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">المستأجر</th>
+                                <th className="px-4 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">الوحدة</th>
+                                <th className="px-4 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">التصنيف</th>
+                                <th className="px-4 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">المالك</th>
+                                <th className="px-4 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">النوع</th>
+                                <th className="px-4 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">من تاريخ</th>
+                                <th className="px-4 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">إلى تاريخ</th>
+                                <th className="px-4 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">سعر الوحدة</th>
+                                <th className="px-4 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">عدد الاقساط</th>
+                                <th className="px-4 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">قيمة القسط</th>
+                                <th className="px-4 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">الحالة</th>
+                                <th className="px-4 py-4 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">الإجراءات</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody className="divide-y divide-gray-100">
                             {filteredRents.map((rent, index) => (
-                                <tr key={rent.id} className={`border-b border-gray-200 transition-colors duration-200 ${getRowBgColor(rent)}`}>
+                                <tr key={rent.id} className={`transition-colors duration-200 ${getRowBgColor(rent)}`}>
                                     <td className="px-4 py-4 text-sm text-gray-700">{index + 1}</td>
                                     <td className="px-4 py-4 text-sm font-bold text-gray-800">{getTenantName(rent)}</td>
                                     <td className="px-4 py-4 text-sm text-gray-700">{getUnitDisplay(rent)}</td>
@@ -673,23 +674,23 @@ const RentList = () => {
                                     <td className="px-4 py-4 text-sm text-gray-700">{getUnitType(rent)}</td>
                                     <td className="px-4 py-4 text-sm text-gray-700" dir="ltr">{rent.start_date}</td>
                                     <td className="px-4 py-4 text-sm text-gray-700" dir="ltr">{rent.end_date}</td>
-                                    <td className="px-4 py-4 text-sm font-bold text-[#a47d52]" dir="ltr">{formatAmount(rent.unit_price)}</td>
+                                    <td className="px-4 py-4 text-sm font-bold text-[#1e3a8a]" dir="ltr">{formatAmount(rent.unit_price)}</td>
                                     <td className="px-4 py-4 text-sm font-bold text-gray-800" dir="ltr">{formatInteger(rent.installment_no)}</td>
                                     <td className="px-4 py-4 text-sm font-bold text-green-700" dir="ltr">{formatAmount(rent.installment_amount)}</td>
                                     <td className="px-4 py-4 text-sm">{getStatusBadge(rent)}</td>
                                     <td className="px-4 py-4 text-center">
                                         <div className="flex justify-center gap-1">
-                                            <button onClick={() => handleDetails(rent)} className="px-2 py-2 bg-white/80 rounded-lg hover:scale-110 transition" title="التفاصيل">
-                                                <FiEye className="text-[#a47d52]" size={21} />
+                                            <button onClick={() => handleDetails(rent)} className="p-2 text-gray-400 hover:text-[#1e3a8a] hover:bg-[#1e3a8a]/10 rounded-lg transition-colors" title="التفاصيل">
+                                                <FiEye size={18} />
                                             </button>
-                                            <button onClick={() => handleAddPayment(rent)} className="px-2 py-2 bg-white/80 rounded-lg hover:scale-110 transition" title="إضافة دفعة">
-                                                <FiCreditCard className="text-blue-600" size={21} />
+                                            <button onClick={() => handleAddPayment(rent)} className="p-2 text-gray-400 hover:text-[#1e3a8a] hover:bg-[#1e3a8a]/10 rounded-lg transition-colors" title="إضافة دفعة">
+                                                <FiCreditCard size={18} />
                                             </button>
-                                            <button onClick={() => handleEdit(rent)} className="px-2 py-2 bg-white/80 rounded-lg hover:scale-110 transition" title="تعديل">
-                                                <CiEdit className="text-green-600" size={22} />
+                                            <button onClick={() => handleEdit(rent)} className="p-2 text-gray-400 hover:text-[#1e3a8a] hover:bg-[#1e3a8a]/10 rounded-lg transition-colors" title="تعديل">
+                                                <CiEdit size={18} />
                                             </button>
-                                            <button onClick={() => handleDelete(rent.id)} className="px-2 py-2 bg-white/80 rounded-lg hover:scale-110 transition" title="حذف">
-                                                <MdDeleteForever className="text-red-600" size={22} />
+                                            <button onClick={() => handleDelete(rent.id)} className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors" title="حذف">
+                                                <MdDeleteForever size={18} />
                                             </button>
                                         </div>
                                     </td>
@@ -707,29 +708,39 @@ const RentList = () => {
             <Toaster position="top-center" reverseOrder={false} />
 
             {/* HEADER */}
-            <div className="flex flex-col sm:flex-row justify-between items-center max-w-full mx-auto px-2 md:px-2 mb-6 md:mb-8 lg:mb-10 gap-4 lg:shadow-lg">
-                <div className="text-center sm:text-right">
+            <div className="flex flex-col sm:flex-row justify-between items-center max-w-full mx-auto px-2 md:px-2 mb-6 md:mb-8 lg:mb-10 gap-4 lg:shadow-sm rounded-xl bg-white p-4">
+                <div className="text-center sm:text-right flex items-center gap-4">
+                    {/* ✅ Added Back Button with distinct color */}
+                    <button
+                        // onClick={() => navigate("/ar-dashboard")}
+                        onClick={() => navigate(-1)}
+                        className="hidden sm:flex items-center justify-center w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-colors shadow-sm border border-emerald-100"
+                        title="رجوع"
+                    >
+                        <FiArrowLeft size={20} />
+                    </button>
+
                     <div className="flex items-center gap-3">
-                        <div className="hidden sm:flex w-12 h-12 rounded-xl bg-[#e9e6e1] items-center justify-center">
-                            <FiHome className="text-[#a47d52]" size={24} />
+                        <div className="hidden sm:flex w-12 h-12 rounded-xl bg-[#1e3a8a]/10 items-center justify-center">
+                            <FiHome className="text-[#1e3a8a]" size={24} />
                         </div>
                         <div>
-                            <h2 className="text-3xl md:text-4xl lg:text-5xl font-extrabold text-gray-800 tracking-wide">إدارة العقود</h2>
-                            <p className="text-base md:text-lg text-gray-600 mt-1">إدارة عقود الإيجار والدفعات الشهرية</p>
+                            <h2 className="text-2xl md:text-3xl lg:text-4xl font-extrabold text-gray-800 tracking-wide">إدارة العقود</h2>
+                            <p className="text-sm md:text-base text-gray-500 mt-1">إدارة عقود الإيجار والدفعات الشهرية</p>
                         </div>
                     </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-3">
-                    <button onClick={handleDownloadPDF} disabled={isGeneratingPdf || filteredRents.length === 0 || !pdfReady} className="flex items-center justify-center gap-2 bg-white border-2 border-[#a47d52] text-[#a47d52] px-5 md:px-6 py-3 rounded-sm font-extrabold text-sm md:text-base transition-all duration-300 hover:bg-[#a47d52] hover:text-white hover:scale-105 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                        <MdPictureAsPdf size={20} />
+                <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+                    <button onClick={handleDownloadPDF} disabled={isGeneratingPdf || filteredRents.length === 0} className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-white border border-gray-300 text-gray-700 px-5 md:px-6 py-3 rounded-lg font-bold text-sm md:text-base transition-all duration-300 hover:bg-gray-50 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
+                        <MdPictureAsPdf size={20} className="text-red-500" /> {/* ✅ Changed to red */}
                         {isGeneratingPdf ? "جاري التحميل..." : "تحميل PDF"}
                     </button>
 
-                    <button onClick={handleAdd} className="flex items-center justify-center gap-2 bg-[#a47d52] text-white px-6 md:px-8 py-3 rounded-sm font-extrabold text-sm md:text-base transition-all duration-300 hover:bg-[#8a6a44] hover:scale-105 shadow-sm">
+                    <button onClick={handleAdd} className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-[#1e3a8a] text-white px-6 md:px-8 py-3 rounded-lg font-bold text-sm md:text-base transition-all duration-300 hover:bg-[#172554] hover:scale-105 shadow-sm">
                         <FiPlus size={20} /> إضافة عقد
                     </button>
-                    <button onClick={fetchRents} disabled={loading} className="flex items-center justify-center gap-2 bg-[#6c7a89] text-white px-5 py-3 rounded-full font-extrabold transition-all duration-300 hover:bg-[#5a6775] disabled:opacity-50">
+                    <button onClick={fetchRents} disabled={loading} className="flex items-center justify-center gap-2 bg-gray-100 text-gray-600 px-5 py-3 rounded-lg font-bold transition-all duration-300 hover:bg-gray-200 disabled:opacity-50 w-full sm:w-auto">
                         <FiRefreshCw size={18} className={loading ? "animate-spin" : ""} />
                     </button>
                 </div>
@@ -743,16 +754,16 @@ const RentList = () => {
                         <input
                             type="text"
                             placeholder="بحث بالمستأجر أو الوحدة أو التصنيف أو المالك..."
-                            className="w-full px-4 py-3 pl-12 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#a47d52] focus:border-transparent bg-white text-right"
+                            className="w-full px-4 py-3 pl-12 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1e3a8a] focus:border-transparent bg-white text-right"
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                         />
                     </div>
                     <div className="w-full md:w-auto flex gap-2 bg-white p-1.5 rounded-xl border border-gray-200 shadow-sm">
-                        <button onClick={() => setViewMode("cards")} className={`flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg font-extrabold text-sm transition-all duration-300 cursor-pointer ${viewMode === "cards" ? "bg-[#a47d52] text-white shadow-md" : "text-gray-600 hover:bg-[#f8f7f5]"}`}>
+                        <button onClick={() => setViewMode("cards")} className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg font-bold text-sm transition-all duration-300 cursor-pointer ${viewMode === "cards" ? "bg-[#1e3a8a] text-white shadow-md" : "text-gray-600 hover:bg-gray-50"}`}>
                             <FiGrid size={18} /> 
                         </button>
-                        <button onClick={() => setViewMode("table")} className={`flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg font-extrabold text-sm transition-all duration-300 cursor-pointer ${viewMode === "table" ? "bg-[#a47d52] text-white shadow-md" : "text-gray-600 hover:bg-[#f8f7f5]"}`}>
+                        <button onClick={() => setViewMode("table")} className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg font-bold text-sm transition-all duration-300 cursor-pointer ${viewMode === "table" ? "bg-[#1e3a8a] text-white shadow-md" : "text-gray-600 hover:bg-gray-50"}`}>
                             <FiList size={18} /> 
                         </button>
                     </div>
@@ -763,79 +774,94 @@ const RentList = () => {
             {!loading && rents.length > 0 && (
                 <div className="max-w-full mx-auto px-2 md:px-2 mb-6">
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4">
-                        <div className="bg-white border border-gray-200 rounded-sm p-4 shadow-sm flex flex-col justify-between border-r-4 border-r-[#a47d52]">
+                        
+                        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 flex flex-col justify-between hover:shadow-md transition-all">
                             <div className="flex justify-between items-start mb-2">
-                                <p className="text-xs text-gray-500 font-bold">عدد عقود الايجار</p>
-                                <FiHome className="text-[#a47d52]" size={18} />
+                                <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">عدد عقود الايجار</p>
+                                <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600">
+                                    <FiHome size={16} />
+                                </div>
                             </div>
-                            <p className="text-2xl font-black text-[#a47d52]">{filteredRents.length}</p>
+                            <p className="text-2xl font-extrabold text-gray-800">{filteredRents.length}</p>
                         </div>
-                        <div className="bg-white border border-gray-200 rounded-sm p-4 shadow-sm flex flex-col justify-between border-r-4 border-r-green-500">
+
+                        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 flex flex-col justify-between hover:shadow-md transition-all">
                             <div className="flex justify-between items-start mb-2">
-                                <p className="text-xs text-gray-500 font-bold">ساري (نشط)</p>
-                                <FiCheckCircle className="text-green-500" size={18} />
+                                <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">ساري (نشط)</p>
+                                <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-600">
+                                    <FiCheckCircle size={16} />
+                                </div>
                             </div>
-                            <p className="text-2xl font-black text-green-600">{activeCount}</p>
+                            <p className="text-2xl font-extrabold text-emerald-600">{activeCount}</p>
                         </div>
-                        <div className="bg-white border border-gray-200 rounded-sm p-4 shadow-sm flex flex-col justify-between border-r-4 border-r-yellow-500">
+
+                        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 flex flex-col justify-between hover:shadow-md transition-all">
                             <div className="flex justify-between items-start mb-2">
-                                <p className="text-xs text-gray-500 font-bold">قارب على الانتهاء</p>
-                                <FiClock className="text-yellow-500" size={18} />
+                                <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">قارب على الانتهاء</p>
+                                <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center text-amber-600">
+                                    <FiClock size={16} />
+                                </div>
                             </div>
-                            <p className="text-2xl font-black text-yellow-600">{expiringCount}</p>
+                            <p className="text-2xl font-extrabold text-amber-600">{expiringCount}</p>
                         </div>
-                        <div className="bg-white border border-gray-200 rounded-sm p-4 shadow-sm flex flex-col justify-between border-r-4 border-r-red-500">
+
+                        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 flex flex-col justify-between hover:shadow-md transition-all">
                             <div className="flex justify-between items-start mb-2">
-                                <p className="text-xs text-gray-500 font-bold">منتهي</p>
-                                <FiXCircle className="text-red-500" size={18} />
+                                <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">منتهي</p>
+                                <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center text-red-600">
+                                    <FiXCircle size={16} />
+                                </div>
                             </div>
-                            <p className="text-2xl font-black text-red-600">{expiredCount}</p>
+                            <p className="text-2xl font-extrabold text-red-600">{expiredCount}</p>
                         </div>
-                        <div className="bg-white border border-gray-200 rounded-sm p-4 shadow-sm flex flex-col justify-between border-r-4 border-r-blue-500 col-span-2 md:col-span-1">
+
+                        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 flex flex-col justify-between hover:shadow-md transition-all col-span-2 md:col-span-1">
                             <div className="flex justify-between items-start mb-2">
-                                <p className="text-xs text-gray-500 font-bold">إجمالي قيمة العقود</p>
-                                <span>AED</span>
+                                <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">إجمالي قيمة العقود</p>
+                                <div className="w-8 h-8 rounded-lg bg-purple-50 flex items-center justify-center text-purple-600">
+                                    <span className="text-[10px] font-bold">AED</span>
+                                </div>
                             </div>
-                            <p className="text-xl font-black text-blue-700 truncate" dir="ltr">
+                            <p className="text-xl font-extrabold text-purple-700 truncate" dir="ltr">
                                 {formatInteger(totalRentValue)}
                             </p>
                         </div>
+
                     </div>
                 </div>
             )}
 
-            {/* ✅ ADDED: HORIZONTAL SCROLL ARROWS & CONTENT */}
+            {/* SCROLL ARROWS & CONTENT */}
             <div className="relative group/scroll">
-                {/* Left Arrow */}
                 <button
                     onClick={scrollLeft}
-                    className="absolute left-0 top-1/2 -translate-y-1/2 z-20 w-10 h-10 bg-[#f8f7f5] shadow-md border border-gray-200 rounded-full flex items-center justify-center cursor-pointer opacity-0 group-hover/scroll:opacity-100 transition-all duration-300 hover:scale-110"
+                    className="absolute left-0 top-1/2 -translate-y-1/2 z-20 w-10 h-10 bg-white shadow-md border border-gray-200 rounded-full flex items-center justify-center cursor-pointer opacity-0 group-hover/scroll:opacity-100 transition-all duration-300 hover:scale-110"
                     title="Scroll Left"
                 >
                     <FaChevronLeft className="text-gray-600 text-lg" />
                 </button>
 
-                {/* Right Arrow */}
                 <button
                     onClick={scrollRight}
-                    className="absolute right-0 top-1/2 -translate-y-1/2 z-20 w-10 h-10 bg-[#f8f7f5] shadow-md border border-gray-200 rounded-full flex items-center justify-center cursor-pointer opacity-0 group-hover/scroll:opacity-100 transition-all duration-300 hover:scale-110"
+                    className="absolute right-0 top-1/2 -translate-y-1/2 z-20 w-10 h-10 bg-white shadow-md border border-gray-200 rounded-full flex items-center justify-center cursor-pointer opacity-0 group-hover/scroll:opacity-100 transition-all duration-300 hover:scale-110"
                     title="Scroll Right"
                 >
                     <FaChevronRight className="text-gray-600 text-lg" />
                 </button>
 
-                {/* SCROLLABLE CONTENT */}
                 <div ref={scrollContainerRef} className="overflow-x-auto pb-4 no-scrollbar">
                     {loading ? (
                         <div className="flex justify-center items-center py-20">
-                            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#a47d52]" />
+                            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#1e3a8a]" />
                         </div>
                     ) : filteredRents.length === 0 ? (
                         <div className="max-w-full mx-auto px-2 md:px-2">
-                            <div className="bg-white rounded-xl shadow-lg text-center py-20">
+                            <div className="bg-white rounded-xl shadow-sm text-center py-20 border border-gray-100">
                                 <FiHome className="mx-auto text-gray-300 mb-4" size={50} />
                                 <p className="text-gray-500 text-lg">لا توجد عقود</p>
-                                <button onClick={handleAdd} className="mt-5 bg-[#a47d52] text-white px-6 py-2 rounded-lg font-bold hover:bg-[#8a6a44] transition">+ إضافة عقد</button>
+                                <button onClick={handleAdd} className="mt-5 bg-[#1e3a8a] text-white px-6 py-2 rounded-lg font-bold hover:bg-[#172554] transition-colors">
+                                    + إضافة عقد
+                                </button>
                             </div>
                         </div>
                     ) : viewMode === "cards" ? (
@@ -852,7 +878,7 @@ const RentList = () => {
             {showDetailModal && selectedRent && <DetailRent rentId={selectedRent.id} onClose={handleModalClose} />}
 
             {/* HIDDEN PDF RENDER TARGET */}
-            {pdfReady && filteredRents.length > 0 && (
+            {filteredRents.length > 0 && (
                 <PdfRenderTarget
                     ref={renderRef}
                     rents={filteredRents}
@@ -875,3 +901,4 @@ const RentList = () => {
 };
 
 export default RentList;
+

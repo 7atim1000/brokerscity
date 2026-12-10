@@ -230,8 +230,11 @@ const AddOwnersArchive = ({ onClose, onSuccess }) => {
                                 {/* ✅ UPDATED: Added sale_price and rent_price to the instructions */}
                                 <li>Optional columns: <em>name, property_category, property_offer, sale_price, rent_price, unit_no, refrence_no, area, community,  municipality, sub_community, description, property_location, remarks, last_communication_date</em>.</li>
                                 <li>Completely empty rows are skipped automatically.</li>
-                                <li>
+                                {/* <li>
                                     <strong>Duplicates are allowed</strong>. Records will be inserted even if the phone or name already exists in the database.
+                                </li> */}
+                                <li>
+                                    <strong>Duplicates are allowed</strong>. Rows sharing the same <strong>phone</strong> or <strong>name</strong> are placed under each other automatically.
                                 </li>
                                 <li>A name that is just <em>0</em>, <em>-</em> or <em>N/A</em> is ignored (treated as empty).</li>
                             </ul>
@@ -383,6 +386,47 @@ const AddOwnersArchive = ({ onClose, onSuccess }) => {
                                         )}
                                     </>
                                 )}
+
+
+                                {/* New For Arrange name and phone */}
+                                {/* Common / mutual name or phone — shown under each other */}
+{result.related_groups?.length > 0 && (
+    <div className="border-t bg-white">
+        <div className="px-4 py-3 bg-amber-50/60 border-b text-xs font-bold text-amber-700">
+            Rows with common name or phone ({result.related_groups.length} groups)
+        </div>
+        <div className="max-h-52 overflow-y-auto custom-scrollbar">
+            {result.related_groups.map((group, gi) => (
+                <div key={gi} className="border-b last:border-0">
+                    <table className="w-full text-left border-collapse">
+                        {gi === 0 && (
+                            <thead className="bg-[#f8f7f5] text-xs text-gray-600 border-b">
+                                <tr>
+                                    <th className="px-4 py-2 font-bold w-20">Row</th>
+                                    <th className="px-4 py-2 font-bold">Name</th>
+                                    <th className="px-4 py-2 font-bold">Company</th>
+                                    <th className="px-4 py-2 font-bold">Phone</th>
+                                </tr>
+                            </thead>
+                        )}
+                        <tbody className="text-xs">
+                            {group.map((r, ri) => (
+                                <tr key={ri} className="hover:bg-amber-50/30">
+                                    <td className="px-4 py-2 font-bold" style={{ color: THEME_COLOR }}>#{r.row}</td>
+                                    <td className="px-4 py-2 text-gray-700 font-semibold break-words">{r.name || "—"}</td>
+                                    <td className="px-4 py-2 text-gray-700 break-words">{r.company || "—"}</td>
+                                    <td className="px-4 py-2 text-gray-700">{r.phone || "—"}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            ))}
+        </div>
+    </div>
+)}
+
+
 
                                 {result.error_count === 0 && result.success_count > 0 && (
                                     <div className="p-6 text-center text-sm text-green-600 font-bold bg-green-50">

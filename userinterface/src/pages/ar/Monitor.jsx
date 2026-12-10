@@ -183,7 +183,7 @@ const PdfRenderTarget = forwardRef(
                         }}
                     >
                         <FiCalendar style={{ color: '#a47d52' }} size={22} />
-                        <span>FROM 09/NOV/2026 TO 14/NOV/2026</span>
+                        <span>FROM 23/NOV/2026 TO 28/NOV/2026</span>
                     </p>
 
                     <p

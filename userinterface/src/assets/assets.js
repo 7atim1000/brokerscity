@@ -41,6 +41,8 @@ import { GiArchiveRegister } from "react-icons/gi";
 
 import DistributionIcon from "./DistributionIcon"; 
 
+import { FaMapLocationDot } from "react-icons/fa6";
+
 // function DistributionIcon({ className = "h-6 w-6" }) {
 //   return (
 //     <span className={`relative inline-block ${className}`}>
@@ -98,7 +100,9 @@ export const SidebarMenuLinks = [
         icon: TbBuildingSkyscraper,
         isExpanded: false,
         // ✅ Added the "my" permissions here as well
-        permission: ["view_all_listing", "view_my_listing", "view_all_listing_owners", "view_my_listing_owners"], 
+        permission: ["view_all_listing", "view_my_listing", "view_all_listing_owners", "view_my_listing_owners", 
+            "dashboard_all_listing", "dashboard_my_listing",
+        ], 
         subItems: [
             {
                 name: "اداره الملاك", 
@@ -111,6 +115,18 @@ export const SidebarMenuLinks = [
                 path: "/ar/listing", 
                 icon: TbBuildingSkyscraper,
                 permission: ["view_all_listing", "view_my_listing"],
+            },
+            {
+                name: "Areas",
+                path: "/ar/areas", 
+                icon: TbBuildingSkyscraper,
+                permission: ["view_all_AdZone", "view_all_area", "view_all_zone", "view_all_sector"],
+            },
+            {
+                name: "OwnerShip",
+                path: "/ar/ownership", 
+                icon: TbBuildingSkyscraper,
+                permission: ["view_all_ownership"],
             },
             {
                 name: "الارشيف",
@@ -126,21 +142,26 @@ export const SidebarMenuLinks = [
                 permission: ["view_all_archive_properties", "view_my_archive_properties"],
             },
             {
-                name: "تصاريح المضمون",
-                path: "/ar/permit", 
+                name: "Inqueries",
+                path: "/ar/agent-listing", 
                 icon:  GiArchiveRegister,
-                permission: ["view_all_permit_numbers"],
+                permission: ["view_all_agent_listing"],
+            },
+            {
+                name: "Summary",
+                path: "/ar/listing-summary", 
+                icon:  GiArchiveRegister,
+                permission: ["view_all_agent_listing"],
             },
         ]
     },
     
 
-
     {
         name: "PRO",
-        path: "/pro", 
+        path: "/ar/listingdashboard", 
         icon: FaIdCard,
-        permission: "monitoring",
+        permission: ["dashboard_all_listing", "dashboard_my_listing"],
     },
 
     // ==========================================
@@ -164,53 +185,60 @@ export const SidebarMenuLinks = [
         permission: "ListWorkLog", 
     },
     {
-        name: "إدارة العقارات",
-        path: "",
+        name: "ادارة العقارات",
+        path: "/ar/pm-dashboard", 
         icon: FaRegBuilding,
-        isExpanded: false,
         permission: "property_management", 
-        subItems: [
-            {
-                name: "ادارة الملاك",
-                path: "/ar/owner", 
-                icon: TbBuildingCommunity,
-                permission: "property_management",
-            },
-            {
-                name: "ادارة الوحدات",
-                path: "/ar/unit", 
-                icon: TbBuildingCommunity,
-                permission: "property_management",
-            },
-            {
-                name: "المستأجرين",
-                path: "/ar/rentals", 
-                icon: ImUsers,
-                permission: "property_management",
-            },
-            {
-                name: "إدارةالعقود",
-                path: "/ar/rent", 
-                icon: BsCalendar2DateFill,
-                permission: "property_management",
-            },
-            {
-                name: "إدارة التحصيل",
-                path: "/ar/monthly-payment", 
-                icon: FaCalculator,
-                permission: "property_management",
-            },
-            {
-                name: "الصيانة",
-                path: "/ar-maintenance", 
-                icon: GrVmMaintenance,
-                permission: "property_management",
-            },
-        ],
     },
+
+    // {
+    //     name: "إدارة العقارات",
+    //     path: "",
+    //     icon: FaRegBuilding,
+    //     isExpanded: false,
+    //     permission: "property_management", 
+    //     subItems: [
+    //         {
+    //             name: "ادارة الملاك",
+    //             path: "/ar/owner", 
+    //             icon: TbBuildingCommunity,
+    //             permission: "property_management",
+    //         },
+    //         {
+    //             name: "ادارة الوحدات",
+    //             path: "/ar/unit", 
+    //             icon: TbBuildingCommunity,
+    //             permission: "property_management",
+    //         },
+    //         {
+    //             name: "المستأجرين",
+    //             path: "/ar/rentals", 
+    //             icon: ImUsers,
+    //             permission: "property_management",
+    //         },
+    //         {
+    //             name: "إدارةالعقود",
+    //             path: "/ar/rent", 
+    //             icon: BsCalendar2DateFill,
+    //             permission: "property_management",
+    //         },
+    //         {
+    //             name: "إدارة التحصيل",
+    //             path: "/ar/monthly-payment", 
+    //             icon: FaCalculator,
+    //             permission: "property_management",
+    //         },
+    //         {
+    //             name: "الصيانة",
+    //             path: "/ar-maintenance", 
+    //             icon: GrVmMaintenance,
+    //             permission: "property_management",
+    //         },
+    //     ],
+    // },
     {
         name: "الشئون المالية",
-        path: "#",
+        path: "/ar/tr-dashboard",
         icon: CiCalculator2,
         isExpanded: false,
         permission: "financials",

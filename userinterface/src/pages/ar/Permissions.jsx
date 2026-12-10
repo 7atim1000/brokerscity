@@ -3,8 +3,6 @@ import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import AddPermission from "../../components/ar/permissions/Addpermission";
 
-// import { usePermissions } from "../context/PermissionsContext"; 
-
 import {
     FaPlus,
     FaSearch,
@@ -27,15 +25,19 @@ import {
     FaEdit,
     FaExchangeAlt,
     FaArchive,
-    FaFileAlt,        // ✅ added for permit numbers / properties
-    FaMapMarkerAlt,   // ✅ added for properties
+    FaFileAlt,
+    FaMapMarkerAlt,
+    FaCalendarAlt,
+    FaChartBar,
+    FaClipboardList,
+    FaGlobe,
 } from "react-icons/fa";
 import { MdModeEdit } from "react-icons/md";
 
 const BASE = import.meta.env.VITE_DJANGO_BASE_URL;
 
 // =========================================================
-// PERMISSION COLUMNS CONFIG (moved outside component)
+// PERMISSION COLUMNS CONFIG
 // =========================================================
 const PERMISSION_COLUMNS = [
     { key: "ListWorkLog", label: "سجل الحضور" },
@@ -66,6 +68,9 @@ const PERMISSION_COLUMNS = [
     { key: "delete_listing", label: "حذف عقار" },
     { key: "confirm_listing", label: "تأكيد عقار" },
 
+    { key: "dashboard_all_listing", label: "لوحه التحكم كل العقارات" },
+    { key: "dashboard_my_listing", label: "لوحه التحكم عقاراتي" },
+
     // Listing Owners Columns
     { key: "view_all_listing_owners", label: "عرض كل الملاك" },
     { key: "view_my_listing_owners", label: "عرض ملاكي" },
@@ -73,29 +78,49 @@ const PERMISSION_COLUMNS = [
     { key: "update_listing_owners", label: "تعديل مالك" },
     { key: "delete_listing_owners", label: "حذف مالك" },
 
-    // ✅ Archive Owners Columns
+    // Agent Listings (Summary Listing)
+    { key: "view_all_agent_listing", label: "عرض كل عقارات الوكلاء" },
+    { key: "view_all_agent_listing_summary", label: "ملخص عقارات الوكلاء" },
+    { key: "create_new_listing_agent", label: "إضافة عقار وكيل" },
+    { key: "update_listing_agent", label: "تعديل عقار وكيل" },
+    { key: "delete_listing_agent", label: "حذف عقار وكيل" },
+
+    // Archive Owners Columns
     { key: "view_all_archive_owners", label: "عرض كل ملاك الأرشيف" },
     { key: "view_my_archive_owners", label: "عرض ملاك أرشيفي" },
     { key: "create_bulk_archive_owners", label: "إضافة ملاك بالأرشيف" },
     { key: "update_bulk_responsibility_archive_owners", label: "تعديل مسؤولية الأرشيف" },
     { key: "delete_bulk_archive_owners", label: "حذف ملاك الأرشيف" },
 
-    // ✅ ADDED: Archive Properties Columns
+    // Archive Properties Columns
     { key: "view_all_archive_properties", label: "عرض كل عقارات الأرشيف" },
     { key: "view_my_archive_properties", label: "عرض عقارات أرشيفي" },
     { key: "create_bulk_archive_properties", label: "إضافة عقارات بالأرشيف" },
     { key: "update_bulk_responsibility_archive_properties", label: "تعديل مسؤولية عقارات الأرشيف" },
     { key: "delete_bulk_archive_properties", label: "حذف عقارات الأرشيف" },
 
-    // ✅ ADDED: Permit Numbers Columns
+    // Interviews Columns
+    { key: "view_all_interviews", label: "عرض كل المقابلات" },
+    { key: "create_new_interview", label: "إضافة مقابلة" },
+    { key: "update_interview", label: "تعديل مقابلة" },
+    { key: "delete_interview", label: "حذف مقابلة" },
+
+    // Permit Numbers Columns
     { key: "view_all_permit_numbers", label: "عرض كل أرقام التراخيص" },
     { key: "create_new_permit_number", label: "إضافة رقم ترخيص" },
     { key: "update_permit_number", label: "تعديل رقم ترخيص" },
     { key: "delete_permit_number", label: "حذف رقم ترخيص" },
+
+    // ✅ ADDED: Location Hierarchy Columns
+    { key: "view_all_AdZone", label: "عرض مناطق الإعلان" },
+    { key: "view_all_area", label: "عرض المناطق الفرعية" },
+    { key: "view_all_zone", label: "عرض الأحياء" },
+    { key: "view_all_sector", label: "عرض القطاعات" },
+    { key: "view_all_ownership", label: "عرض أنواع الملكية" },
 ];
 
 // =========================================================
-// SUMMARY CARDS CONFIG (moved outside component)
+// SUMMARY CARDS CONFIG
 // =========================================================
 const SUMMARY_CARDS = [
     { key: null, label: "الإجمالي", icon: FaShieldAlt, border: "border-[#a47d52]", text: "text-[#a47d52]" },
@@ -116,14 +141,22 @@ const SUMMARY_CARDS = [
     { key: "update_lead_stage", label: "تعديل المرحلة", icon: FaExchangeAlt, border: "border-violet-500", text: "text-violet-600" },
     { key: "update_lead_responsible", label: "تعديل المسؤول", icon: FaUserShield, border: "border-emerald-600", text: "text-emerald-700" },
     { key: "delete_lead", label: "حذف ليد", icon: FaTrash, border: "border-red-600", text: "text-red-700" },
-    // ✅ ADDED: Archive Properties summary cards
     { key: "view_all_archive_properties", label: "عرض كل عقارات الأرشيف", icon: FaArchive, border: "border-amber-600", text: "text-amber-700" },
     { key: "create_bulk_archive_properties", label: "إضافة عقارات بالأرشيف", icon: FaPlusCircle, border: "border-stone-500", text: "text-stone-600" },
     { key: "delete_bulk_archive_properties", label: "حذف عقارات الأرشيف", icon: FaTrash, border: "border-red-500", text: "text-red-600" },
-    // ✅ ADDED: Permit Numbers summary cards
+    { key: "view_all_interviews", label: "عرض كل المقابلات", icon: FaCalendarAlt, border: "border-teal-600", text: "text-teal-700" },
+    { key: "create_new_interview", label: "إضافة مقابلة", icon: FaPlusCircle, border: "border-indigo-600", text: "text-indigo-700" },
+    { key: "update_interview", label: "تعديل مقابلة", icon: FaEdit, border: "border-sky-600", text: "text-sky-700" },
+    { key: "delete_interview", label: "حذف مقابلة", icon: FaTrash, border: "border-rose-700", text: "text-rose-800" },
     { key: "view_all_permit_numbers", label: "عرض كل التراخيص", icon: FaFileAlt, border: "border-blue-600", text: "text-blue-700" },
     { key: "create_new_permit_number", label: "إضافة ترخيص", icon: FaPlusCircle, border: "border-cyan-600", text: "text-cyan-700" },
     { key: "delete_permit_number", label: "حذف ترخيص", icon: FaTrash, border: "border-rose-600", text: "text-rose-700" },
+    // ✅ ADDED: Location Summary Cards
+    { key: "view_all_AdZone", label: "مناطق الإعلان", icon: FaGlobe, border: "border-blue-700", text: "text-blue-800" },
+    { key: "view_all_area", label: "المناطق الفرعية", icon: FaMapMarkerAlt, border: "border-indigo-700", text: "text-indigo-800" },
+    { key: "view_all_zone", label: "الأحياء", icon: FaMapMarkerAlt, border: "border-purple-700", text: "text-purple-800" },
+    { key: "view_all_sector", label: "القطاعات", icon: FaMapMarkerAlt, border: "border-fuchsia-700", text: "text-fuchsia-800" },
+    { key: "view_all_ownership", label: "أنواع الملكية", icon: FaBuilding, border: "border-teal-700", text: "text-teal-800" },
 ];
 
 // =========================================================
@@ -157,13 +190,6 @@ const SmallToggle = ({ checked, onChange, disabled, title }) => (
 );
 
 const Permissions = () => {
-    
-    // const { refresh } = usePermissions();   
-    // ✅ add this line
-    // =========================================================
-    // STATE
-    // =========================================================
-    
     const [permissions, setPermissions] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
@@ -278,9 +304,6 @@ const Permissions = () => {
             }
 
             toast.success("✅ تم التحديث");
-            
-            // ✅ ADD
-            // await refresh();         
         } catch (err) {
             console.error("Toggle error:", err);
             setPermissions((prev) =>
@@ -324,9 +347,6 @@ const Permissions = () => {
             }
 
             toast.success("✅ تم حذف الصلاحيات");
-            // ✅ ADD
-            // refresh();
-            
             fetchPermissions(searchTerm);
         } catch (err) {
             console.error("Delete error:", err);
@@ -358,8 +378,6 @@ const Permissions = () => {
         setShowModal(false);
         setEditingPermission(null);
         fetchPermissions(searchTerm);
-        // ✅ ADD
-        //refresh();
     };
 
     // =========================================================
@@ -435,28 +453,6 @@ const Permissions = () => {
                         إضافة صلاحيات
                     </button>
                 </div>
-            </div>
-
-            {/* SUMMARY CARDS */}
-            <div className="max-w-full mx-auto px-2 md:px-3 mb-6 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-3 md:gap-4">
-                {SUMMARY_CARDS.map((card) => {
-                    const Icon = card.icon;
-                    const value = card.key === null ? counts.total : (counts[card.key] ?? 0);
-                    return (
-                        <div
-                            key={card.label}
-                            className={`bg-white rounded-xl shadow-md p-4 flex items-center justify-between border-r-4 ${card.border}`}
-                        >
-                            <div>
-                                <p className="text-xs text-gray-500 font-medium">{card.label}</p>
-                                <p className={`text-xl md:text-2xl font-extrabold ${card.text} mt-1`}>
-                                    {value}
-                                </p>
-                            </div>
-                            <Icon className="opacity-50" size="24" />
-                        </div>
-                    );
-                })}
             </div>
 
             {/* SEARCH BAR */}
@@ -597,7 +593,7 @@ const Permissions = () => {
                                             </td>
                                         ))}
 
-                                        <td className="px-3 md:px-4 py-4 text-center text-sm text-gray-700 whitespace-nowrap">
+                                        <td className="px-3 md:px-4 py-3 text-center text-sm text-gray-700 whitespace-nowrap">
                                             {counts.total} سجل
                                         </td>
                                     </tr>
@@ -621,8 +617,6 @@ const Permissions = () => {
 };
 
 export default Permissions;
-
-
 
 
 // import React, { useState, useEffect, useCallback, useMemo } from "react";
@@ -652,13 +646,18 @@ export default Permissions;
 //     FaEdit,
 //     FaExchangeAlt,
 //     FaArchive,
+//     FaFileAlt,
+//     FaMapMarkerAlt,
+//     FaCalendarAlt,
+//     FaChartBar,
+//     FaClipboardList,
 // } from "react-icons/fa";
 // import { MdModeEdit } from "react-icons/md";
 
 // const BASE = import.meta.env.VITE_DJANGO_BASE_URL;
 
 // // =========================================================
-// // PERMISSION COLUMNS CONFIG (moved outside component)
+// // PERMISSION COLUMNS CONFIG
 // // =========================================================
 // const PERMISSION_COLUMNS = [
 //     { key: "ListWorkLog", label: "سجل الحضور" },
@@ -689,6 +688,9 @@ export default Permissions;
 //     { key: "delete_listing", label: "حذف عقار" },
 //     { key: "confirm_listing", label: "تأكيد عقار" },
 
+//     { key: "dashboard_all_listing", label: "لوحه التحكم كل العقارات" },
+//     { key: "dashboard_my_listing", label: "لوحه التحكم عقاراتي" },
+
 //     // Listing Owners Columns
 //     { key: "view_all_listing_owners", label: "عرض كل الملاك" },
 //     { key: "view_my_listing_owners", label: "عرض ملاكي" },
@@ -696,16 +698,42 @@ export default Permissions;
 //     { key: "update_listing_owners", label: "تعديل مالك" },
 //     { key: "delete_listing_owners", label: "حذف مالك" },
 
-//     // ✅ ADDED: Archive Owners Columns
+//     // Agent Listings (Summary Listing)
+//     { key: "view_all_agent_listing", label: "عرض كل عقارات الوكلاء" },
+//     { key: "view_all_agent_listing_summary", label: "ملخص عقارات الوكلاء" },
+//     { key: "create_new_listing_agent", label: "إضافة عقار وكيل" },
+//     { key: "update_listing_agent", label: "تعديل عقار وكيل" },
+//     { key: "delete_listing_agent", label: "حذف عقار وكيل" },
+
+//     // Archive Owners Columns
 //     { key: "view_all_archive_owners", label: "عرض كل ملاك الأرشيف" },
 //     { key: "view_my_archive_owners", label: "عرض ملاك أرشيفي" },
 //     { key: "create_bulk_archive_owners", label: "إضافة ملاك بالأرشيف" },
 //     { key: "update_bulk_responsibility_archive_owners", label: "تعديل مسؤولية الأرشيف" },
 //     { key: "delete_bulk_archive_owners", label: "حذف ملاك الأرشيف" },
+
+//     // Archive Properties Columns
+//     { key: "view_all_archive_properties", label: "عرض كل عقارات الأرشيف" },
+//     { key: "view_my_archive_properties", label: "عرض عقارات أرشيفي" },
+//     { key: "create_bulk_archive_properties", label: "إضافة عقارات بالأرشيف" },
+//     { key: "update_bulk_responsibility_archive_properties", label: "تعديل مسؤولية عقارات الأرشيف" },
+//     { key: "delete_bulk_archive_properties", label: "حذف عقارات الأرشيف" },
+
+//     // Interviews Columns
+//     { key: "view_all_interviews", label: "عرض كل المقابلات" },
+//     { key: "create_new_interview", label: "إضافة مقابلة" },
+//     { key: "update_interview", label: "تعديل مقابلة" },
+//     { key: "delete_interview", label: "حذف مقابلة" },
+
+//     // Permit Numbers Columns
+//     { key: "view_all_permit_numbers", label: "عرض كل أرقام التراخيص" },
+//     { key: "create_new_permit_number", label: "إضافة رقم ترخيص" },
+//     { key: "update_permit_number", label: "تعديل رقم ترخيص" },
+//     { key: "delete_permit_number", label: "حذف رقم ترخيص" },
 // ];
 
 // // =========================================================
-// // SUMMARY CARDS CONFIG (moved outside component)
+// // SUMMARY CARDS CONFIG
 // // =========================================================
 // const SUMMARY_CARDS = [
 //     { key: null, label: "الإجمالي", icon: FaShieldAlt, border: "border-[#a47d52]", text: "text-[#a47d52]" },
@@ -726,6 +754,16 @@ export default Permissions;
 //     { key: "update_lead_stage", label: "تعديل المرحلة", icon: FaExchangeAlt, border: "border-violet-500", text: "text-violet-600" },
 //     { key: "update_lead_responsible", label: "تعديل المسؤول", icon: FaUserShield, border: "border-emerald-600", text: "text-emerald-700" },
 //     { key: "delete_lead", label: "حذف ليد", icon: FaTrash, border: "border-red-600", text: "text-red-700" },
+//     { key: "view_all_archive_properties", label: "عرض كل عقارات الأرشيف", icon: FaArchive, border: "border-amber-600", text: "text-amber-700" },
+//     { key: "create_bulk_archive_properties", label: "إضافة عقارات بالأرشيف", icon: FaPlusCircle, border: "border-stone-500", text: "text-stone-600" },
+//     { key: "delete_bulk_archive_properties", label: "حذف عقارات الأرشيف", icon: FaTrash, border: "border-red-500", text: "text-red-600" },
+//     { key: "view_all_interviews", label: "عرض كل المقابلات", icon: FaCalendarAlt, border: "border-teal-600", text: "text-teal-700" },
+//     { key: "create_new_interview", label: "إضافة مقابلة", icon: FaPlusCircle, border: "border-indigo-600", text: "text-indigo-700" },
+//     { key: "update_interview", label: "تعديل مقابلة", icon: FaEdit, border: "border-sky-600", text: "text-sky-700" },
+//     { key: "delete_interview", label: "حذف مقابلة", icon: FaTrash, border: "border-rose-700", text: "text-rose-800" },
+//     { key: "view_all_permit_numbers", label: "عرض كل التراخيص", icon: FaFileAlt, border: "border-blue-600", text: "text-blue-700" },
+//     { key: "create_new_permit_number", label: "إضافة ترخيص", icon: FaPlusCircle, border: "border-cyan-600", text: "text-cyan-700" },
+//     { key: "delete_permit_number", label: "حذف ترخيص", icon: FaTrash, border: "border-rose-600", text: "text-rose-700" },
 // ];
 
 // // =========================================================
@@ -759,9 +797,6 @@ export default Permissions;
 // );
 
 // const Permissions = () => {
-//     // =========================================================
-//     // STATE
-//     // =========================================================
 //     const [permissions, setPermissions] = useState([]);
 //     const [loading, setLoading] = useState(false);
 //     const [error, setError] = useState("");
@@ -953,7 +988,7 @@ export default Permissions;
 //     };
 
 //     // =========================================================
-//     // STATS — single reduce pass over permissions
+//     // STATS
 //     // =========================================================
 //     const counts = useMemo(() => {
 //         const result = { total: permissions.length };
@@ -1025,28 +1060,6 @@ export default Permissions;
 //                         إضافة صلاحيات
 //                     </button>
 //                 </div>
-//             </div>
-
-//             {/* SUMMARY CARDS — generated from config */}
-//             <div className="max-w-full mx-auto px-2 md:px-3 mb-6 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-3 md:gap-4">
-//                 {SUMMARY_CARDS.map((card) => {
-//                     const Icon = card.icon;
-//                     const value = card.key === null ? counts.total : (counts[card.key] ?? 0);
-//                     return (
-//                         <div
-//                             key={card.label}
-//                             className={`bg-white rounded-xl shadow-md p-4 flex items-center justify-between border-r-4 ${card.border}`}
-//                         >
-//                             <div>
-//                                 <p className="text-xs text-gray-500 font-medium">{card.label}</p>
-//                                 <p className={`text-xl md:text-2xl font-extrabold ${card.text} mt-1`}>
-//                                     {value}
-//                                 </p>
-//                             </div>
-//                             <Icon className="opacity-50" size="24" />
-//                         </div>
-//                     );
-//                 })}
 //             </div>
 
 //             {/* SEARCH BAR */}
