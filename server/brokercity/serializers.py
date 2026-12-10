@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth.models import User
 from django.contrib.auth import get_user_model
@@ -3273,6 +3274,8 @@ class RentSerializer(serializers.ModelSerializer):
                     Decimal(str(raw_total)) / Decimal(installment_no)
                 ).quantize(Decimal("0.01"))
             except (InvalidOperation, ZeroDivisionError, TypeError):
+            # from decimal import Decimal, InvalidOperation
+            # solve: 'InvalidOperation' is not defined
                 raise serializers.ValidationError(
                     {"installment_amount": "Invalid amount or installment number."}
                 )

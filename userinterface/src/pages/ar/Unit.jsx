@@ -169,11 +169,27 @@ const Unit = () => {
         return category?.location || category?.location_name || "-";
     };
 
-    const residentialCount = units.filter((u) => 
+    // ✅ NEW: Base list filtered only by search (ignoring status),
+    // so per-status counts below reflect the current search results.
+    const searchFilteredUnits = units.filter((unit) => {
+        const search = searchTerm.trim().toLowerCase();
+        if (!search) return true;
+
+        return (
+            String(unit.name || "").toLowerCase().includes(search) ||
+            String(getCategoryName(unit)).toLowerCase().includes(search) ||
+            String(getOwnerName(unit)).toLowerCase().includes(search) ||
+            String(getLocation(unit)).toLowerCase().includes(search)
+        );
+    });
+
+    // ✅ Counts are now derived from the search-filtered base,
+    // so they update live with search — and match the visible list.
+    const residentialCount = searchFilteredUnits.filter((u) => 
         u?.category_details?.status === "residential" || u?.category?.status === "residential"
     ).length;
     
-    const commercialCount = units.filter((u) => 
+    const commercialCount = searchFilteredUnits.filter((u) => 
         u?.category_details?.status === "commercial" || u?.category?.status === "commercial"
     ).length;
 
@@ -597,7 +613,6 @@ const Unit = () => {
 };
 
 export default Unit;
-
 
 // import React, { useEffect, useState } from "react";
 // import { useNavigate } from "react-router-dom";
