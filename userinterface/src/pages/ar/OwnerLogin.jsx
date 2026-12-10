@@ -23,9 +23,12 @@ import { usePermissions } from "../../pages/context/PermissionsContext";
 ============================================================ */
 const OWNER = {
     title: "مالك عقار",
-    subtitle: "أحمد صالح ربيع ال بريك",
-    email: "ahmed@example.com",
+    // subtitle: "أحمد صالح ربيع ال بريك",
+    subtitle: "سلطان فاضل مهدي صالح العبيدلي",
+    // email: "ahmed@example.com",
+    email: "sultan@example.com",
 };
+
 
 const MIN_PASSWORD_LENGTH = 4;
 // Auto-login fires this long after the user stops typing a valid-length password
@@ -500,8 +503,8 @@ function OwnerLogin() {
                                     disabled={isLoggingIn || !passwordOk}
                                     className="
                                         mt-1 flex w-full cursor-pointer items-center justify-center gap-2
-                                        rounded-2xl bg-gradient-to-r from-[#a47d52] to-[#8a6a44]
-                                        py-3 text-sm font-extrabold text-white shadow-lg shadow-black/25
+                                        rounded-2xl bg-gradient-to-r from-white to-white
+                                        py-3 text-sm font-extrabold text-[#1e3a8a] shadow-lg shadow-black/25
                                         transition-all duration-300
                                         hover:from-[#b88d63] hover:to-[#a47d52] hover:shadow-xl
                                         active:scale-[0.98]
