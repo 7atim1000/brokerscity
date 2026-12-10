@@ -1,4 +1,4 @@
-// NAV_ROUTES
+// NAV_ROUTES /466
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import logo from "../../../assets/images/white-logo.png";
@@ -463,7 +463,7 @@ const Navbar = () => {
                                 • While permissionsLoading → show a loader row
                                   instead of "لا توجد صفحات متاحة".
                             ============================================================ */}
-                            <div className="relative" ref={navMenuRef}>
+                            <div className="relative hidden" ref={navMenuRef}>
                                 <button
                                     onClick={() => { setNavMenuOpen((p) => !p); setMenuOpen(false); }}
                                     className="flex items-center justify-center w-9 h-9 rounded-full bg-white text-[#a47d52] shadow-md hover:shadow-lg hover:scale-110 active:scale-95 transition-all duration-200 cursor-pointer"
@@ -548,17 +548,20 @@ const Navbar = () => {
                                         {/* DESKTOP DROPDOWN */}
                                         <div
                                             dir="rtl"
-                                            className="hidden sm:block absolute left-0 top-12 w-72 max-w-[90vw] rounded-2xl bg-white shadow-[0_20px_60px_rgba(0,0,0,0.18)] border border-[#a47d52]/20 overflow-hidden z-50"
+                                            className="hidden sm:block absolute left-0 top-12 w-72 max-w-[90vw] rounded-2xl bg-white shadow-[0_20px_60px_rgba(0,0,0,0.18)] border border-[#a47d52]/20 overflow-hidden z-50  hidden md:hidden lg:hidden"
                                             style={{ animation: "slideDown 0.2s ease-out" }}
                                         >
-                                            <div className="px-4 py-3 bg-gradient-to-l from-[#a47d52]/10 to-transparent border-b border-gray-100">
-                                                <div className="flex items-center gap-2">
-                                                    <FiExternalLink className="text-[#a47d52]" size={16} />
-                                                    <span className="font-extrabold text-gray-800 text-sm">
-                                                        التنقل السريع
-                                                    </span>
+
+                                                <div className="px-4 py-3 bg-gradient-to-l from-[#a47d52]/10 to-transparent border-b border-gray-100 hidden md:hidden lg:hidden xl:block">
+                                                    <div className="flex items-center gap-2">
+                                                        <FiExternalLink className="text-[#a47d52]" size={16} />
+                                                        <span className="font-extrabold text-gray-800 text-sm">
+                                                            التنقل السريع
+                                                        </span>
+                                                    </div>
                                                 </div>
-                                            </div>
+                                            
+
 
                                             <div className="py-1 max-h-[60vh] overflow-y-auto">
                                                 {/* DESKTOP ROUTE BUTTONS */}
@@ -596,6 +599,9 @@ const Navbar = () => {
                                     </>
                                 )}
                             </div>
+
+
+
 
                             {/* ORIGINAL BURGER — User menu */}
                             <div className="relative" ref={menuRef}>

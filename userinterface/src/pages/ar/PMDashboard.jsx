@@ -4,6 +4,8 @@ import { Link } from "react-router-dom";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 
+
+
 import {
     FaUsers,
     FaBuilding,
@@ -217,7 +219,7 @@ const PMDashboard = () => {
             color: "#0f766e",
         },
         {
-            name: "إدارة العقارات",
+            name: "ادارة المستأجرين",
             nameEn: "Rentals Management",
             path: "/ar/rentals",
             icon: FaBuilding,
