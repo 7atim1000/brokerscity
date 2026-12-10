@@ -129,7 +129,7 @@ const PMDashboard = () => {
         } catch (err) {
             console.error("Dashboard statistics error:", err);
             setError(true);
-            toast.error("تعذر تحميل إحصائيات إدارة العقارات");
+            // toast.error("تعذر تحميل إحصائيات إدارة العقارات");
         } finally {
             setLoading(false);
         }
