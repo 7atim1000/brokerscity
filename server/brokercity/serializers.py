@@ -3124,11 +3124,11 @@ class RentSerializer(serializers.ModelSerializer):
     unit_price = serializers.SerializerMethodField()
     unit_security_deposit = serializers.SerializerMethodField()
     monthly_payments_count = serializers.SerializerMethodField()
-    
+
     # ✅ ADDED: Unit Category and Owner fields
     unit_category = serializers.SerializerMethodField()
     unit_owner = serializers.SerializerMethodField()
-    # Added new 
+    # Added new
     unit_type = serializers.SerializerMethodField()
     unit_kind = serializers.SerializerMethodField()
 
@@ -3148,9 +3148,9 @@ class RentSerializer(serializers.ModelSerializer):
             "unit_price",
             "unit_security_deposit",
             "monthly_payments_count",
-            "unit_category", # ✅ Added
-            "unit_owner",    # ✅ Added
-            "unit_type",    # ✅ Added
+            "unit_category",  # ✅ Added
+            "unit_owner",     # ✅ Added
+            "unit_type",      # ✅ Added
             "unit_kind",
             "created_at",
             "updated_at",
@@ -3163,10 +3163,10 @@ class RentSerializer(serializers.ModelSerializer):
             "unit_price",
             "unit_security_deposit",
             "monthly_payments_count",
-            "unit_category", # ✅ Added
-            "unit_owner",    # ✅ Added
-            "unit_type", # ✅ ADD THIS LINE
-            "unit_kind"
+            "unit_category",   # ✅ Added
+            "unit_owner",      # ✅ Added
+            "unit_type",       # ✅ Added
+            "unit_kind",       # ✅ comma added (was missing)
             "created_at",
             "updated_at",
         ]
@@ -3199,20 +3199,24 @@ class RentSerializer(serializers.ModelSerializer):
         if obj.unit_name and obj.unit_name.type:
             return obj.unit_name.type
         return "—"
-    
+
     def get_unit_kind(self, obj):
         # ✅ This fetches the 'kind' from the related Unit model
         if obj.unit_name and obj.unit_name.kind:
             return obj.unit_name.kind
         return "—"
 
-
     def get_unit_security_deposit(self, obj):
         if not obj.unit_name:
             return None
         return getattr(obj.unit_name, "security_deposit", None)
 
+    # ✅ Use the annotation if present to avoid N+1; fallback otherwise
     def get_monthly_payments_count(self, obj):
+        annotated = getattr(obj, "monthly_payments_count_annot", None)
+        if annotated is not None:
+            return annotated
+        # Fallback (e.g. detail endpoint where annotation isn't applied)
         return obj.monthly_payments.count()
 
     # ✅ Get Category Name
@@ -3231,11 +3235,11 @@ class RentSerializer(serializers.ModelSerializer):
         category = getattr(obj.unit_name, "category", None)
         if not category:
             return None
-        
+
         owner = getattr(category, "owner", None)
         if not owner:
             return None
-            
+
         return (
             getattr(owner, "name", None)
             or getattr(owner, "full_name", None)
@@ -3274,8 +3278,6 @@ class RentSerializer(serializers.ModelSerializer):
                     Decimal(str(raw_total)) / Decimal(installment_no)
                 ).quantize(Decimal("0.01"))
             except (InvalidOperation, ZeroDivisionError, TypeError):
-            # from decimal import Decimal, InvalidOperation
-            # solve: 'InvalidOperation' is not defined
                 raise serializers.ValidationError(
                     {"installment_amount": "Invalid amount or installment number."}
                 )
@@ -3286,8 +3288,8 @@ class RentSerializer(serializers.ModelSerializer):
         if value is not None and value < 0:
             raise serializers.ValidationError("Installment number cannot be negative.")
         return value
-        
 
+        
 
 class MonthlyPaymentSerializer(serializers.ModelSerializer):
     # Read-only convenience fields pulled from the related Unit via Rent

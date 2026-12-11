@@ -4206,23 +4206,55 @@ def delete_building(request, pk):
 # RENT — LIST
 # GET /api/rents/
 # ============================================================
+# @api_view(["GET"])
+# @permission_classes([IsAuthenticated])
+# def get_all_rents(request):
+#     rents = (
+#         Rent.objects
+#         .select_related("rental_name", "unit_name")
+#         .all()
+#         .order_by("-start_date")
+#     )
+
+#     serializer = RentSerializer(rents, many=True)
+
+#     return Response(
+#         {
+#             "count": rents.count(),
+#             "rents": serializer.data,
+#         },
+#         status=status.HTTP_200_OK,
+#     )
+
+
+
+# Fast Get rent Logic
+
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_all_rents(request):
-    rents = (
+    # ✅ Single query path: select_related chains + annotate count
+    rents_qs = (
         Rent.objects
-        .select_related("rental_name", "unit_name")
-        .all()
-        .order_by("-start_date")
+        .select_related(
+            "rental_name",              # FK → Rental (tenant)
+            "unit_name",                # FK → Unit
+            "unit_name__category",      # FK → Building/Category
+            "unit_name__category__owner",  # FK → Owner (used by get_unit_owner)
+        )
+        .annotate(
+            monthly_payments_count_annot=Count("monthly_payments", distinct=True)
+        )
+        .order_by("-start_date", "-id")   # DB sort — frontend no longer needs to sort
     )
 
-    serializer = RentSerializer(rents, many=True)
+    # ✅ Count + rows in ONE evaluated query
+    rents_list = list(rents_qs)          # evaluate once
+    count = len(rents_list)              # count from Python — no 2nd DB hit
 
+    serializer = RentSerializer(rents_list, many=True)
     return Response(
-        {
-            "count": rents.count(),
-            "rents": serializer.data,
-        },
+        {"count": count, "rents": serializer.data},
         status=status.HTTP_200_OK,
     )
 

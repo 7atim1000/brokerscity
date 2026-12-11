@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { saveTokens } from "../../utils/auth";
-import logo from "../../assets/images/white-logo.png";
 import defaultAvatar from "../../assets/images/khaligi_avatar.png";
 import background from "../../assets/images/background1.jpeg";
 import {
@@ -13,7 +12,7 @@ import {
     FaLock,
 } from "react-icons/fa";
 import { FaLanguage } from "react-icons/fa6";
-import { IoSparkles, IoBusiness, IoPeople } from "react-icons/io5";
+import { IoSparkles } from "react-icons/io5";
 import { MdOutlineRealEstateAgent } from "react-icons/md";
 
 import { usePermissions } from "../../pages/context/PermissionsContext";
@@ -318,11 +317,11 @@ function OwnerLogin() {
 
             {/* Main content: scrolls naturally on small / short screens */}
             <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-6 sm:px-6 sm:py-10 lg:px-10">
-                <div className="flex w-full max-w-6xl flex-col items-center justify-center gap-8 lg:flex-row lg:gap-14 xl:gap-20">
+                <div className="flex w-full flex-col items-center justify-center">
                     {/* ---------- LOGIN CARD ---------- */}
                     <section
                         className="
-                            animate-scale-in relative w-full max-w-[26rem] sm:max-w-md lg:order-1 lg:max-w-lg
+                            animate-scale-in relative mx-auto w-full max-w-[26rem] sm:max-w-md lg:max-w-lg
                             overflow-hidden rounded-3xl
                             border border-white/30 bg-transparent backdrop-blur-2xl backdrop-saturate-150
                             shadow-[0_30px_80px_rgba(0,0,0,0.4)]
@@ -561,49 +560,6 @@ function OwnerLogin() {
                             <div className="animate-shimmer pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/70 to-transparent" />
                         </div>
                     </section>
-
-                    {/* ---------- HERO (desktop only) ---------- */}
-                    <aside
-                        className="hidden flex-shrink-0 flex-col items-center justify-center px-6 text-white lg:order-2 lg:flex xl:px-10"
-                        style={{ animation: "fadeInUp 0.8s ease-out both", animationDelay: "50ms" }}
-                    >
-                        <div className="relative">
-                            <div className="pointer-events-none absolute -inset-6 animate-pulse-slow rounded-full bg-white/10 blur-3xl" />
-                            <img
-                                src={logo}
-                                alt="بروكر سيتي"
-                                className="relative mb-6 h-auto w-32 rounded-2xl drop-shadow-2xl transition-transform duration-500 hover:scale-105 xl:mb-8 xl:w-40 2xl:w-48"
-                            />
-                        </div>
-
-                        <h2 className="mb-3 text-center text-3xl font-extrabold tracking-wide drop-shadow-lg xl:text-4xl 2xl:text-5xl">
-                            بوابة المالك
-                        </h2>
-                        <div className="mb-4 h-0.5 w-24 bg-gradient-to-r from-[#d4a574] via-white to-[#d4a574] xl:mb-5" />
-                        <p className="max-w-md text-center text-base leading-relaxed text-white/95 drop-shadow xl:text-lg">
-                            مرحباً بك في بوابة مالك العقار — تابع وحداتك وعقودك بسهولة
-                        </p>
-
-                        <div className="mt-8 grid w-full max-w-md grid-cols-3 gap-4 xl:mt-10 xl:max-w-lg xl:gap-6">
-                            {[
-                                { Icon: IoBusiness, label: "عقاراتي" },
-                                { Icon: IoPeople, label: "المستأجرون" },
-                                { Icon: FaHome, label: "عقودي" },
-                            ].map(({ Icon, label }, i) => (
-                                <div
-                                    key={label}
-                                    style={{
-                                        animation: "fadeInUp 0.6s ease-out both",
-                                        animationDelay: `${300 + i * 120}ms`,
-                                    }}
-                                    className="group cursor-default rounded-2xl border border-white/40 border-b-4 border-b-[#d4a574] bg-white/20 p-5 text-center backdrop-blur-md transition-all duration-500 hover:-translate-y-1.5 hover:bg-white/30 hover:shadow-[0_15px_40px_-10px_rgba(0,0,0,0.4)] xl:p-6"
-                                >
-                                    <Icon className="mx-auto mb-2 text-2xl text-white transition-transform duration-300 group-hover:scale-110 xl:text-3xl" />
-                                    <span className="text-xs font-semibold text-white xl:text-sm">{label}</span>
-                                </div>
-                            ))}
-                        </div>
-                    </aside>
                 </div>
             </main>
 
@@ -658,13 +614,12 @@ export default OwnerLogin;
 // import { useNavigate } from "react-router-dom";
 // import { saveTokens } from "../../utils/auth";
 // import logo from "../../assets/images/white-logo.png";
-// import avatar from "../../assets/images/khaligi_avatar.png";
+// import defaultAvatar from "../../assets/images/khaligi_avatar.png";
 // import background from "../../assets/images/background1.jpeg";
 // import {
 //     FaEye,
 //     FaEyeSlash,
 //     FaShieldAlt,
-//     FaUserTie,
 //     FaEnvelope,
 //     FaHome,
 //     FaLock,
@@ -680,9 +635,12 @@ export default OwnerLogin;
 // ============================================================ */
 // const OWNER = {
 //     title: "مالك عقار",
-//     subtitle: "أحمد صالح ربيع ال بريك",
-//     email: "ahmed@example.com",
+//     // subtitle: "أحمد صالح ربيع ال بريك",
+//     subtitle: "سلطان فاضل مهدي صالح العبيدلي",
+//     // email: "ahmed@example.com",
+//     email: "sultan@example.com",
 // };
+
 
 // const MIN_PASSWORD_LENGTH = 4;
 // // Auto-login fires this long after the user stops typing a valid-length password
@@ -910,10 +868,10 @@ export default OwnerLogin;
 //        Styles / data
 //     -------------------------------------------------------- */
 //     const inputBase =
-//         "w-full rounded-2xl border border-slate-300/80 border-b-2 border-b-[#a47d52] bg-white/80 " +
-//         "px-4 py-3 text-sm sm:text-base text-right text-slate-800 placeholder:text-slate-400 " +
+//         "w-full rounded-2xl border border-white/25 border-b-2 border-b-[#a47d52] bg-white/10 backdrop-blur-md " +
+//         "px-4 py-3 text-sm sm:text-base text-right text-white placeholder:text-white/45 " +
 //         "outline-none transition-all duration-300 " +
-//         "focus:ring-4 focus:ring-[#a47d52]/25 focus:border-[#a47d52] hover:border-[#a47d52]/70";
+//         "focus:ring-4 focus:ring-white/25 focus:border-white/60 hover:border-white/50";
 
 //     // useMemo so particles don't jump around on every keystroke
 //     const particles = useMemo(
@@ -932,9 +890,9 @@ export default OwnerLogin;
 
 //     const passwordOk = form.password.length >= MIN_PASSWORD_LENGTH;
 //     const passwordStateClass = passwordOk
-//         ? "!border-emerald-400 !border-b-emerald-500 bg-emerald-50/80"
+//         ? "!border-emerald-300/60 !border-b-emerald-300/80 bg-emerald-500/10"
 //         : form.password.length > 0
-//         ? "!border-amber-300 !border-b-amber-400 bg-amber-50/80"
+//         ? "!border-amber-300/60 !border-b-amber-300/80 bg-amber-500/10"
 //         : "";
 
 //     /* --------------------------------------------------------
@@ -950,7 +908,7 @@ export default OwnerLogin;
 //                 className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat"
 //                 style={{ backgroundImage: `url(${background})` }}
 //             />
-//             <div className="absolute inset-0 z-0 bg-gradient-to-br from-slate-900/50 via-slate-900/20 to-slate-900/55" />
+//             <div className="absolute inset-0 z-0 bg-gradient-to-br from-black/65 via-black/30 to-black/65" />
 
 //             {/* Floating particles */}
 //             <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
@@ -978,8 +936,8 @@ export default OwnerLogin;
 //                         className="
 //                             animate-scale-in relative w-full max-w-[26rem] sm:max-w-md lg:order-1 lg:max-w-lg
 //                             overflow-hidden rounded-3xl
-//                             border border-white/70 bg-white/85 backdrop-blur-2xl backdrop-saturate-150
-//                             shadow-[0_25px_70px_rgba(0,0,0,0.35)]
+//                             border border-white/30 bg-transparent backdrop-blur-2xl backdrop-saturate-150
+//                             shadow-[0_30px_80px_rgba(0,0,0,0.4)]
 //                         "
 //                     >
 //                         {/* Top shimmer bar */}
@@ -995,12 +953,12 @@ export default OwnerLogin;
 //                                         {[0, 1, 2].map((i) => (
 //                                             <span
 //                                                 key={i}
-//                                                 className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#a47d52]"
+//                                                 className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#d4a574]"
 //                                                 style={{ animationDelay: `${i * 0.3}s` }}
 //                                             />
 //                                         ))}
 //                                     </div>
-//                                     <p className="truncate text-xs font-medium text-slate-600 sm:text-sm">
+//                                     <p className="truncate text-xs font-medium text-white/90 sm:text-sm">
 //                                         منصة عقارية متكاملة
 //                                     </p>
 //                                 </div>
@@ -1011,27 +969,27 @@ export default OwnerLogin;
 //                                     aria-label="Switch to English"
 //                                     className="
 //                                         flex shrink-0 cursor-pointer select-none items-center gap-1.5
-//                                         rounded-full border border-slate-300 bg-white/80 px-3 py-1.5
-//                                         text-xs font-semibold text-slate-700 shadow-sm
+//                                         rounded-full border border-white/30 bg-white/10 px-3 py-1.5 backdrop-blur-md
+//                                         text-xs font-semibold text-white shadow-sm
 //                                         transition-all duration-300
-//                                         hover:border-[#a47d52] hover:bg-white hover:text-[#8a6a44] hover:shadow-md
+//                                         hover:border-white/60 hover:bg-white/20 hover:shadow-md
 //                                     "
 //                                 >
 //                                     <FaLanguage className="h-4 w-4" />
 //                                     <span>EN</span>
-//                                     <span className="text-slate-400">←</span>
+//                                     <span className="text-white/70">←</span>
 //                                 </button>
 //                             </div>
 
 //                             {/* Title */}
 //                             <div className="text-center">
-//                                 <h1 className="text-2xl font-extrabold tracking-wide text-[#0f2a47] sm:text-3xl">
+//                                 <h1 className="text-2xl font-extrabold tracking-wide text-white drop-shadow-lg sm:text-3xl">
 //                                     بروكر سيتي العقارية
 //                                 </h1>
 //                                 <div className="mt-2 flex items-center justify-center gap-2">
-//                                     <div className="h-0.5 w-12 bg-gradient-to-l from-[#a47d52] to-transparent sm:w-16" />
-//                                     <MdOutlineRealEstateAgent className="text-lg text-[#a47d52]" />
-//                                     <div className="h-0.5 w-12 bg-gradient-to-r from-[#a47d52] to-transparent sm:w-16" />
+//                                     <div className="h-0.5 w-12 bg-gradient-to-l from-[#d4a574] to-transparent sm:w-16" />
+//                                     <MdOutlineRealEstateAgent className="text-lg text-white/90" />
+//                                     <div className="h-0.5 w-12 bg-gradient-to-r from-[#d4a574] to-transparent sm:w-16" />
 //                                 </div>
 //                             </div>
 
@@ -1039,28 +997,26 @@ export default OwnerLogin;
 //                             <div className="mt-5 flex flex-col items-center sm:mt-6">
 //                                 <div className="relative">
 //                                     <div className="absolute -inset-2 animate-pulse rounded-full bg-[#a47d52]/25 blur-md" />
-//                                     {avatarUrl ? (
-//                                         <img
-//                                             src={avatarUrl}
-//                                             alt={OWNER.subtitle}
-//                                             onError={() => setAvatarUrl(null)}
-//                                             className="relative h-24 w-24 rounded-full border-4 border-white object-cover shadow-xl ring-2 ring-[#a47d52] sm:h-28 sm:w-28"
-//                                         />
-//                                     ) : (
-//                                         <div className="relative flex h-24 w-24 items-center justify-center rounded-full border-4 border-white bg-gradient-to-br from-[#14365d] to-[#0b2342] shadow-xl ring-2 ring-[#a47d52] sm:h-28 sm:w-28">
-//                                             <FaUserTie className="text-4xl text-white sm:text-5xl" />
-//                                         </div>
-//                                     )}
+//                                     <img
+//                                         src={avatarUrl || defaultAvatar}
+//                                         alt={OWNER.subtitle}
+//                                         onError={(e) => {
+//                                             // broken fetched image -> fall back to the bundled avatar
+//                                             if (avatarUrl) setAvatarUrl(null);
+//                                             else e.currentTarget.onerror = null;
+//                                         }}
+//                                         className="relative h-24 w-24 rounded-full border-4 border-white/90 bg-white/10 object-cover shadow-xl ring-2 ring-[#a47d52] sm:h-28 sm:w-28"
+//                                     />
 //                                 </div>
 
 //                                 <div className="mt-3 flex items-center gap-2">
-//                                     <IoSparkles className="text-sm text-[#a47d52]" />
-//                                     <span className="text-xs font-semibold tracking-wider text-[#8a6a44] sm:text-sm">
+//                                     <IoSparkles className="text-sm text-[#e3c79d]" />
+//                                     <span className="text-xs font-semibold tracking-wider text-[#e3c79d] sm:text-sm">
 //                                         {OWNER.title}
 //                                     </span>
-//                                     <IoSparkles className="text-sm text-[#a47d52]" />
+//                                     <IoSparkles className="text-sm text-[#e3c79d]" />
 //                                 </div>
-//                                 <p className="mt-1 max-w-full truncate text-center text-base font-bold text-slate-800 sm:text-lg">
+//                                 <p className="mt-1 max-w-full truncate text-center text-base font-bold text-white drop-shadow sm:text-lg">
 //                                     {OWNER.subtitle}
 //                                 </p>
 //                             </div>
@@ -1073,8 +1029,8 @@ export default OwnerLogin;
 //                             >
 //                                 {/* Email (read-only: single owner) */}
 //                                 <div>
-//                                     <label className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-slate-700 sm:text-sm">
-//                                         <FaEnvelope className="text-[#a47d52]" />
+//                                     <label className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-white/90 sm:text-sm">
+//                                         <FaEnvelope className="text-[#e3c79d]" />
 //                                         البريد الإلكتروني
 //                                     </label>
 //                                     <div className="relative">
@@ -1087,19 +1043,19 @@ export default OwnerLogin;
 //                                             required
 //                                             readOnly
 //                                             autoComplete="off"
-//                                             className={`${inputBase} cursor-not-allowed bg-slate-100/80 pl-11 text-slate-600`}
+//                                             className={`${inputBase} cursor-not-allowed bg-white/5 pl-11 text-white/80`}
 //                                         />
 //                                         <FaLock
 //                                             size={14}
-//                                             className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+//                                             className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/50"
 //                                         />
 //                                     </div>
 //                                 </div>
 
 //                                 {/* Password */}
 //                                 <div>
-//                                     <label className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-slate-700 sm:text-sm">
-//                                         <FaShieldAlt className="text-[#a47d52]" />
+//                                     <label className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-white/90 sm:text-sm">
+//                                         <FaShieldAlt className="text-[#e3c79d]" />
 //                                         كلمة المرور
 //                                     </label>
 //                                     <div className="relative">
@@ -1124,7 +1080,7 @@ export default OwnerLogin;
 //                                         <div className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2">
 //                                             {isAutoChecking ? (
 //                                                 <svg
-//                                                     className="h-4 w-4 animate-spin text-[#a47d52]"
+//                                                     className="h-4 w-4 animate-spin text-[#e3c79d]"
 //                                                     xmlns="http://www.w3.org/2000/svg"
 //                                                     fill="none"
 //                                                     viewBox="0 0 24 24"
@@ -1135,7 +1091,7 @@ export default OwnerLogin;
 //                                             ) : form.password.length > 0 ? (
 //                                                 <div
 //                                                     className={`h-2 w-2 rounded-full ${
-//                                                         passwordOk ? "animate-pulse bg-emerald-500" : "bg-amber-400"
+//                                                         passwordOk ? "animate-pulse bg-emerald-400" : "bg-amber-400"
 //                                                     }`}
 //                                                 />
 //                                             ) : null}
@@ -1146,7 +1102,7 @@ export default OwnerLogin;
 //                                             onClick={() => setShowPassword((p) => !p)}
 //                                             disabled={isLoggingIn}
 //                                             aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
-//                                             className="absolute left-9 top-1/2 -translate-y-1/2 cursor-pointer rounded-xl p-2 text-slate-500 transition-all duration-300 hover:bg-slate-200/70 hover:text-[#8a6a44]"
+//                                             className="absolute left-9 top-1/2 -translate-y-1/2 cursor-pointer rounded-xl p-2 text-white/60 transition-all duration-300 hover:bg-white/10 hover:text-white"
 //                                         >
 //                                             {showPassword ? <FaEyeSlash size={16} /> : <FaEye size={16} />}
 //                                         </button>
@@ -1159,10 +1115,10 @@ export default OwnerLogin;
 //                                     disabled={isLoggingIn || !passwordOk}
 //                                     className="
 //                                         mt-1 flex w-full cursor-pointer items-center justify-center gap-2
-//                                         rounded-2xl bg-gradient-to-r from-[#14365d] to-[#0b2342]
-//                                         py-3 text-sm font-extrabold text-white shadow-lg shadow-[#0b2342]/30
+//                                         rounded-2xl bg-gradient-to-r from-white to-white
+//                                         py-3 text-sm font-extrabold text-[#1e3a8a] shadow-lg shadow-black/25
 //                                         transition-all duration-300
-//                                         hover:from-[#1b4a7d] hover:to-[#14365d] hover:shadow-xl
+//                                         hover:from-[#b88d63] hover:to-[#a47d52] hover:shadow-xl
 //                                         active:scale-[0.98]
 //                                         disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none
 //                                         sm:text-base
@@ -1178,7 +1134,7 @@ export default OwnerLogin;
 //                                         </>
 //                                     ) : (
 //                                         <>
-//                                             <FaHome size={14} className="text-[#e3c79d]" />
+//                                             <FaHome size={14} />
 //                                             تسجيل الدخول
 //                                         </>
 //                                     )}
@@ -1189,10 +1145,10 @@ export default OwnerLogin;
 //                             {msg && (
 //                                 <div
 //                                     role="status"
-//                                     className={`animate-slide-down mt-4 flex items-center justify-center rounded-2xl border px-4 py-3 text-center ${
+//                                     className={`animate-slide-down mt-4 flex items-center justify-center rounded-2xl border px-4 py-3 text-center backdrop-blur-md ${
 //                                         msg.includes("✅")
-//                                             ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-//                                             : "border-amber-300 bg-amber-50 text-amber-800"
+//                                             ? "border-emerald-300/50 bg-emerald-500/15 text-emerald-100"
+//                                             : "border-amber-300/50 bg-amber-500/15 text-amber-100"
 //                                     }`}
 //                                 >
 //                                     <p className="text-xs font-medium sm:text-sm">{msg}</p>
@@ -1200,12 +1156,12 @@ export default OwnerLogin;
 //                             )}
 
 //                             {/* Footer link */}
-//                             <p className="mt-5 text-center text-[11px] leading-relaxed text-slate-500 sm:text-xs">
+//                             <p className="mt-5 text-center text-[11px] leading-relaxed text-white/70 sm:text-xs">
 //                                 بوابة مخصصة لمالك العقار — للدخول كموظف استخدم{" "}
 //                                 <button
 //                                     type="button"
 //                                     onClick={() => navigate("/login")}
-//                                     className="cursor-pointer font-semibold text-[#8a6a44] underline underline-offset-4 hover:text-[#14365d]"
+//                                     className="cursor-pointer font-semibold text-white/90 underline underline-offset-4 hover:text-white"
 //                                 >
 //                                     صفحة الدخول العامة
 //                                 </button>
