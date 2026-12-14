@@ -22,10 +22,10 @@ import { usePermissions } from "../../pages/context/PermissionsContext";
 ============================================================ */
 const OWNER = {
     title: "مالك عقار",
-    // subtitle: "أحمد صالح ربيع ال بريك",
-    subtitle: "سلطان فاضل مهدي صالح العبيدلي",
-    // email: "ahmed@example.com",
-    email: "sultan@example.com",
+    subtitle: "أحمد صالح ربيع ال بريك",
+    // subtitle: "سلطان فاضل مهدي صالح العبيدلي",
+    email: "ahmed@example.com",
+    // email: "sultan@example.com",
 };
 
 
@@ -350,7 +350,7 @@ function OwnerLogin() {
                                     </p>
                                 </div>
 
-                                <button
+                                {/* <button
                                     type="button"
                                     onClick={() => navigate("/login")}
                                     aria-label="Switch to English"
@@ -365,7 +365,7 @@ function OwnerLogin() {
                                     <FaLanguage className="h-4 w-4" />
                                     <span>EN</span>
                                     <span className="text-white/70">←</span>
-                                </button>
+                                </button> */}
                             </div>
 
                             {/* Title */}
@@ -497,13 +497,14 @@ function OwnerLogin() {
                                 </div>
 
                                 {/* Submit */}
-                                <button
+                                {/* <button
                                     type="submit"
                                     disabled={isLoggingIn || !passwordOk}
                                     className="
                                         mt-1 flex w-full cursor-pointer items-center justify-center gap-2
-                                        rounded-2xl bg-gradient-to-r from-white to-white
-                                        py-3 text-sm font-extrabold text-[#1e3a8a] shadow-lg shadow-black/25
+                                        rounded-2xl bg-white
+                                        
+                                        py-3 text-sm font-extrabold text-[#a47d52] shadow-lg shadow-black/25
                                         transition-all duration-300
                                         hover:from-[#b88d63] hover:to-[#a47d52] hover:shadow-xl
                                         active:scale-[0.98]
@@ -525,7 +526,7 @@ function OwnerLogin() {
                                             تسجيل الدخول
                                         </>
                                     )}
-                                </button>
+                                </button> */}
                             </form>
 
                             {/* Message */}
@@ -544,14 +545,14 @@ function OwnerLogin() {
 
                             {/* Footer link */}
                             <p className="mt-5 text-center text-[11px] leading-relaxed text-white/70 sm:text-xs">
-                                بوابة مخصصة لمالك العقار — للدخول كموظف استخدم{" "}
-                                <button
+                                بوابة مخصصة لمالك العقار {" "}
+                                {/* <button
                                     type="button"
                                     onClick={() => navigate("/login")}
                                     className="cursor-pointer font-semibold text-white/90 underline underline-offset-4 hover:text-white"
                                 >
                                     صفحة الدخول العامة
-                                </button>
+                                </button> */}
                             </p>
                         </div>
 

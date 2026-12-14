@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
-
 import { 
     MdDeleteForever, 
     MdModeEdit, 
@@ -24,7 +23,9 @@ import {
     FaBed, 
     FaBath, 
     FaVectorSquare, 
-    FaFire 
+    FaFire,
+    FaFilePdf,
+    FaCheckCircle
 } from 'react-icons/fa';
 
 import AddEditListing from "../../components/en/listing/AddEditListing";
@@ -194,7 +195,7 @@ const Listing = () => {
     // HELPERS & FILTERING
     // =========================================================
     
-    // ✅ Calculate Counts for the Filter Bar (Using New Field Names)
+    // ✅ Calculate Counts for the Filter Bar
     const counts = useMemo(() => {
         return {
             all: listings.length,
@@ -206,7 +207,7 @@ const Listing = () => {
         };
     }, [listings]);
 
-    // ✅ Apply Filter (Using New Field Names)
+    // ✅ Apply Filter
     const filteredListings = useMemo(() => {
         if (activeFilter === 'all') return listings;
         if (activeFilter === 'draft') return listings.filter(l => l.property_status === 'draft' || !l.property_status);
@@ -225,12 +226,17 @@ const Listing = () => {
     const getStatusColor = (status) => {
         switch (status?.toLowerCase()) {
             case 'live': return 'bg-green-50 text-green-700 border-green-200';
-            case 'under mou': return 'bg-blue-50 text-blue-700 border-blue-200';
-            case 'under reservation': return 'bg-yellow-50 text-yellow-700 border-yellow-200';
+            case 'under_mou': return 'bg-blue-50 text-blue-700 border-blue-200';
+            case 'under_reservation': return 'bg-yellow-50 text-yellow-700 border-yellow-200';
             case 'sold': 
             case 'rented': return 'bg-red-50 text-red-700 border-red-200';
             default: return 'bg-gray-50 text-gray-600 border-gray-200'; // Draft
         }
+    };
+
+    // ✅ Get the size value preferring the real fields from the model
+    const getSize = (listing) => {
+        return listing.plot_size || listing.built_up_area || listing.size || "—";
     };
 
     // =========================================================
@@ -415,7 +421,7 @@ const Listing = () => {
                             {/* Image Area */}
                             <div className="relative h-48 bg-gray-100 overflow-hidden cursor-pointer" onClick={() => handleOpenDetails(listing)}>
                                 <img 
-                                    src={listing.cover_image || "https://placehold.co/600x400/f8f7f5/cccccc?text=No+Image"} 
+                                    src={listing.cover_image_url || listing.cover_image || "https://placehold.co/600x400/f8f7f5/cccccc?text=No+Image"} 
                                     alt={listing.title} 
                                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                                 />
@@ -425,9 +431,9 @@ const Listing = () => {
                                     {listing.property_status || "Draft"}
                                 </div>
 
-                                {/* Reference Badge */}
+                                {/* Reference Badge — ✅ Uses reference_no (actual model field) */}
                                 <div className="absolute bottom-3 right-3 bg-white/90 backdrop-blur-sm text-gray-800 text-[10px] font-bold px-2 py-1 rounded shadow-sm">
-                                    {listing.reference || "REF"}
+                                    {listing.reference_no || "—"}
                                 </div>
                             </div>
 
@@ -442,17 +448,25 @@ const Listing = () => {
                                         {listing.title || 'Untitled Listing'}
                                     </h3>
                                     
-                                    {/* ✅ Only Hot Deal Icon next to Title */}
-                                    {listing.hot_deal && (
-                                        <FaFire className="text-red-500 animate-pulse shrink-0 mt-1" size={20} title="Hot Deal" />
-                                    )}
+                                    {/* ✅ Badge icons: Hot Deal (red) + Title Deed (amber) + PF Request (green) */}
+                                    <div className="flex items-center gap-1 shrink-0 mt-1">
+                                        {listing.hot_deal && (
+                                            <FaFire className="text-red-500 animate-pulse" size={18} title="Hot Deal" />
+                                        )}
+                                        {listing.title_deed_url && (
+                                            <FaFilePdf className="text-amber-600" size={16} title="Title Deed attached" />
+                                        )}
+                                        {listing.property_finder_request && (
+                                            <FaCheckCircle className="text-emerald-600" size={16} title="Property Finder requested" />
+                                        )}
+                                    </div>
                                 </div>
                                 <p className="text-xs text-gray-500 flex items-center gap-1 mb-4 truncate">
                                     <FiMapPin size={12} /> {listing.location_text || "Location not specified"}
                                 </p>
 
                                 {/* Specs with Colored Icons */}
-                                <div className="flex items-center gap-2 mb-4">
+                                <div className="flex items-center gap-2 mb-3 flex-wrap">
                                     <span className="text-[11px] bg-[#f8f7f5] text-gray-700 px-2 py-1 rounded font-bold flex items-center gap-1">
                                         <FaBed className="text-[#4285F4]" size={14} /> {listing.bedrooms || 0} bd
                                     </span>
@@ -460,9 +474,25 @@ const Listing = () => {
                                         <FaBath className="text-[#10B981]" size={14} /> {listing.bathrooms || 0} ba
                                     </span>
                                     <span className="text-[11px] bg-[#f8f7f5] text-gray-700 px-2 py-1 rounded font-bold flex items-center gap-1">
-                                        <FaVectorSquare className="text-[#8B5CF6]" size={14} /> {listing.size || 0} sqft
+                                        <FaVectorSquare className="text-[#8B5CF6]" size={14} /> {getSize(listing)} sqft
                                     </span>
                                 </div>
+
+                                {/* ✅ New flags: empty / occupied */}
+                                {(listing.empty || listing.occupied) && (
+                                    <div className="flex items-center gap-2 mb-3 flex-wrap">
+                                        {listing.empty && (
+                                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                                                Empty
+                                            </span>
+                                        )}
+                                        {listing.occupied && (
+                                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                                                Occupied
+                                            </span>
+                                        )}
+                                    </div>
+                                )}
 
                                 {/* Price & Actions */}
                                 <div className="mt-auto border-t border-gray-100 pt-4 flex justify-between items-center">
@@ -508,7 +538,7 @@ const Listing = () => {
                                             <div className="flex items-center gap-3">
                                                 <div className="w-12 h-12 rounded-lg bg-gray-100 overflow-hidden shrink-0 border border-gray-200">
                                                     <img 
-                                                        src={listing.cover_image || "https://placehold.co/100x100/f8f7f5/cccccc?text=Img"} 
+                                                        src={listing.cover_image_url || listing.cover_image || "https://placehold.co/100x100/f8f7f5/cccccc?text=Img"} 
                                                         alt="" 
                                                         className="w-full h-full object-cover" 
                                                     />
@@ -516,9 +546,18 @@ const Listing = () => {
                                                 <div>
                                                     <div className="flex items-center gap-2">
                                                         <p className="font-bold text-gray-800 truncate max-w-[200px]">{listing.title || 'Untitled'}</p>
-                                                        {listing.hot_deal && (
-                                                            <FaFire className="text-red-500 animate-pulse" size={20} title="Hot Deal" />
-                                                        )}
+                                                        {/* ✅ Badge icons: Hot Deal + Title Deed + PF Request */}
+                                                        <div className="flex items-center gap-1">
+                                                            {listing.hot_deal && (
+                                                                <FaFire className="text-red-500 animate-pulse" size={16} title="Hot Deal" />
+                                                            )}
+                                                            {listing.title_deed_url && (
+                                                                <FaFilePdf className="text-amber-600" size={14} title="Title Deed attached" />
+                                                            )}
+                                                            {listing.property_finder_request && (
+                                                                <FaCheckCircle className="text-emerald-600" size={14} title="Property Finder requested" />
+                                                            )}
+                                                        </div>
                                                     </div>
                                                     <p className="text-xs text-gray-500 truncate max-w-[200px]">{listing.location_text || 'No location'}</p>
                                                 </div>
@@ -540,7 +579,7 @@ const Listing = () => {
                                                     <FaBath className="text-[#10B981]" /> {listing.bathrooms || 0} Baths
                                                 </span>
                                                 <span className="flex items-center gap-1">
-                                                    <FaVectorSquare className="text-[#8B5CF6]" /> {listing.size || 0} sqft
+                                                    <FaVectorSquare className="text-[#8B5CF6]" /> {getSize(listing)} sqft
                                                 </span>
                                             </div>
                                         </td>
@@ -625,7 +664,7 @@ const Listing = () => {
                         <div className="px-6 pb-6">
                             <h3 className="text-xl font-extrabold text-gray-800 mb-2">Confirm Delete</h3>
                             <p className="text-sm text-gray-500 mb-6">
-                                Are you sure you want to delete the listing <span className="font-bold text-gray-800">"{deleteConfirm.title || deleteConfirm.reference}"</span>? This action cannot be undone.
+                                Are you sure you want to delete the listing <span className="font-bold text-gray-800">"{deleteConfirm.title || deleteConfirm.reference_no}"</span>? This action cannot be undone.
                             </p>
 
                             <div className="flex gap-3">
@@ -659,6 +698,3 @@ const Listing = () => {
 };
 
 export default Listing;
-
-
-

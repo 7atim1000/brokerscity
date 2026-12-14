@@ -997,7 +997,6 @@ class ListingImageSerializer(serializers.ModelSerializer):
 
 
 
-
 # ---------------------------------------------------------------------------
 # CRM Listing serializer
 # ---------------------------------------------------------------------------
@@ -1005,10 +1004,9 @@ class ListingImageSerializer(serializers.ModelSerializer):
 class CrmListingSerializer(serializers.ModelSerializer):
 
     # --------------------------------------------------------------
-    # Nested read-only objects (GET responses only)
+    # Nested read-only objects
     # --------------------------------------------------------------
-
-    gallery_images = ListingImageSerializer(many=True, read_only=True)
+    gallery_images   = ListingImageSerializer(many=True, read_only=True)
 
     ad_zone_detail   = AdZoneSerializer(source="ad_zone",       read_only=True)
     area_detail      = AreaSerializer(source="area",            read_only=True)
@@ -1017,41 +1015,33 @@ class CrmListingSerializer(serializers.ModelSerializer):
     ownership_detail = OwnershipSerializer(source="ownership",  read_only=True)
 
     # --------------------------------------------------------------
-    # Human-readable helper fields
+    # Human-readable helpers
     # --------------------------------------------------------------
-
     created_by_name    = serializers.SerializerMethodField()
     listing_owner_name = serializers.SerializerMethodField()
     updated_by_name    = serializers.SerializerMethodField()
 
     # --------------------------------------------------------------
-    # Choice labels (nice for the frontend)
+    # Choice labels
     # --------------------------------------------------------------
-
     property_status_display   = serializers.CharField(source="get_property_status_display",   read_only=True)
     property_offer_display    = serializers.CharField(source="get_property_offer_display",    read_only=True)
     property_category_display = serializers.CharField(source="get_property_category_display", read_only=True)
 
     # --------------------------------------------------------------
-    # Computed / convenience fields
+    # File URLs + computed field
     # --------------------------------------------------------------
-
-    title_deed_url  = serializers.SerializerMethodField()
-    cover_image_url = serializers.SerializerMethodField()
-
-    # NEW — computed in the model, always accurate, never stale.
+    title_deed_url          = serializers.SerializerMethodField()
+    cover_image_url         = serializers.SerializerMethodField()
     followup_remaining_days = serializers.SerializerMethodField()
 
     class Meta:
         model = CrmListing
         fields = "__all__"
 
-        # Fields the client must NOT set (auto-generated, audit,
-        # or computed). Marking them read-only prevents accidental
-        # writes and keeps the writable surface explicit.
         read_only_fields = [
             "id",
-            "reference_no",           # auto-generated in save()
+            "reference_no",
             "created_at",
             "updated_at",
             "created_by",
@@ -1059,13 +1049,12 @@ class CrmListingSerializer(serializers.ModelSerializer):
             "gallery_images",
             "title_deed_url",
             "cover_image_url",
-            "followup_remaining_days",  # computed property
+            "followup_remaining_days",   # computed property
         ]
 
     # --------------------------------------------------------------
-    # Serializer method fields
+    # Method fields
     # --------------------------------------------------------------
-
     def get_created_by_name(self, obj):
         if not obj.created_by:
             return None
@@ -1085,36 +1074,22 @@ class CrmListingSerializer(serializers.ModelSerializer):
         if not obj.title_deed:
             return None
         request = self.context.get("request")
-        if request:
-            return request.build_absolute_uri(obj.title_deed.url)
-        return obj.title_deed.url
+        return request.build_absolute_uri(obj.title_deed.url) if request else obj.title_deed.url
 
     def get_cover_image_url(self, obj):
         if not obj.cover_image:
             return None
         request = self.context.get("request")
-        if request:
-            return request.build_absolute_uri(obj.cover_image.url)
-        return obj.cover_image.url
+        return request.build_absolute_uri(obj.cover_image.url) if request else obj.cover_image.url
 
     def get_followup_remaining_days(self, obj):
-        """
-        Delegates to the model property. Returns:
-            None -> no follow-up scheduled
-            0    -> due today (or overdue, clamped by model property)
-            > 0  -> days remaining
-        """
+        # Delegates to the model @property (returns None / 0 / positive)
         return obj.followup_remaining_days
 
     # --------------------------------------------------------------
     # Field-level validation
     # --------------------------------------------------------------
-
     def validate_unit_no(self, value):
-        """
-        Normalize '' -> None so the DB unique index allows multiple
-        'not set' rows (NULLs don't conflict). Mirrors model.save().
-        """
         if value is None or str(value).strip() == "":
             return None
         return value.strip()
@@ -1163,23 +1138,21 @@ class CrmListingSerializer(serializers.ModelSerializer):
     # --------------------------------------------------------------
     # Cross-field validation
     # --------------------------------------------------------------
-
     def validate(self, attrs):
         """
         Cross-field rules:
-          1. Sale listings must have sale_price > 0.
-          2. Rent listings must have rent_price > 0.
+          1. Sale listings need sale_price > 0
+          2. Rent listings need rent_price > 0
           3. Location hierarchy must be consistent
-             (AdZone -> Area -> Zone -> Sector).
-          4. `need_followup=True` requires `owner_followup_date`.
+          4. need_followup=True requires owner_followup_date
+          5. occupied=False forces evacuation_date=None
         """
         instance = self.instance
 
-        # Resolve values with instance fallback for PATCH requests
         def _get(field):
             return attrs.get(field, getattr(instance, field, None) if instance else None)
 
-        offer = _get("property_offer")
+        offer      = _get("property_offer")
         sale_price = _get("sale_price")
         rent_price = _get("rent_price")
 
@@ -1195,7 +1168,7 @@ class CrmListingSerializer(serializers.ModelSerializer):
                 {"rent_price": "Rent price must be greater than 0 for rental listings."}
             )
 
-        # 3) Location hierarchy consistency
+        # 3) Location hierarchy
         ad_zone = _get("ad_zone")
         area    = _get("area")
         zone    = _get("zone")
@@ -1215,22 +1188,23 @@ class CrmListingSerializer(serializers.ModelSerializer):
             )
 
         # 4) Follow-up consistency
-        #    If the user marks the listing as needing follow-up, a
-        #    follow-up date must be provided — otherwise the
-        #    `followup_remaining_days` property returns None and the
-        #    dashboard "due today" filters can't ever match.
         need_followup       = _get("need_followup")
         owner_followup_date = _get("owner_followup_date")
-
         if need_followup and not owner_followup_date:
             raise serializers.ValidationError(
                 {"owner_followup_date": "Follow-up date is required when need_followup is enabled."}
             )
 
+        # 5) Occupied -> evacuation_date consistency
+        #    Not occupied  -> force evacuation_date=None (ignore whatever was sent)
+        #    Occupied      -> evacuation_date is optional
+        occupied = _get("occupied")
+        if not occupied:
+            attrs["evacuation_date"] = None
+
         return attrs
 
-
-
+        
 # CrmAgentListing Serializer
 class CrmAgentListingSerializer(serializers.ModelSerializer):
     # ✅ Display helpers

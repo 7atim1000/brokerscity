@@ -30,6 +30,8 @@ import ArPMDashboard from './pages/ar/PMDashboard';
 
 import ArOwnerDashboard from './pages/ar/OwnerDashboard' ;
 import ArOwnerContracts from './pages/ar/RentOwner'; 
+import ArOwnerUnit from './pages/ar/UnitOwner';
+import ArOwnerRental from './pages/ar/RentalOwner' ;
 
 import ArInterviews from './pages/ar/Interviews'
 
@@ -163,6 +165,8 @@ function App() {
 
           <Route path="owner-dashboard" element={<ArOwnerDashboard />} />
           <Route path="ownercontracts" element={<ArOwnerContracts />} />
+          <Route path="ownerunit" element={<ArOwnerUnit />} />
+          <Route path="ownerrental" element={<ArOwnerRental />} />
          
           <Route path="website" element={<ArWebSiteLink />} />
           <Route path="slider" element={<ArSlider />} />

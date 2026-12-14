@@ -8021,150 +8021,67 @@ def delete_agent_listing(request, pk):
         status=status.HTTP_200_OK,
     )
 
+
+
+
 ##################
 # CRM Listing Parent and Child images
 ##################  
 # ==========================================
-# HELPER FUNCTIONS
+# HELPERS (single source of truth)
 # ==========================================
+
 def _clean_payload(data):
-    """Normalize empty strings to None to prevent unique constraint collisions."""
+    """
+    Normalize empty strings to None so DRF's type validators
+    don't choke on "" for DateField / DateTimeField / DecimalField / IntegerField.
+
+    `data` for multipart is a QueryDict (immutable) — we return a plain dict.
+    """
+    NUMERIC_OR_DATE = {
+        "issue_expiry",
+        "owner_followup_date",
+        "evacuation_date",          # ✅ NEW
+        "sale_price", "sale_price_sqft", "service_charge",
+        "rent_price", "rent_price_yearly",
+        "bedrooms", "bathrooms", "parking",
+    }
+
     cleaned = data.copy()
     for key, value in cleaned.items():
-        if value == "":
+        if value == "" and key in NUMERIC_OR_DATE:
             cleaned[key] = None
     return cleaned
 
-def _apply_listing_filters(queryset, request):
-    """Apply search and filtering to the listing queryset."""
-    search = request.query_params.get('search')
-    offer_type = request.query_params.get('offer_type')
-    property_type = request.query_params.get('property_type')
 
-    if search:
-        queryset = queryset.filter(
-            Q(title__icontains=search) |
-            Q(reference__icontains=search) |
-            Q(unit_no__icontains=search) |
-            Q(location_text__icontains=search)
-        )
-    if offer_type:
-        queryset = queryset.filter(offer_type=offer_type)
-    if property_type:
-        queryset = queryset.filter(property_type__icontains=property_type)
-
-    return queryset
+def _get_user_profile(request):
+    return getattr(request.user, "profile", None)
 
 
-# ==========================================
-# CRM LISTING VIEWS
-# ==========================================
-# ---------- Two Separate Fetch Views ----------
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-@parser_classes([MultiPartParser, FormParser])
-def listing_create(request):
-    """
-    Create a new CRM listing.
+def _get_user_role(profile):
+    role = getattr(profile, "role", "user") if profile else "user"
+    return str(role).lower()
 
-    - Accepts multipart/form-data (so gallery images can be uploaded).
-    - Forces `property_status` to `draft` when not supplied.
-    - Auto-assigns `created_by` / `updated_by` to the authenticated user.
-    - Creates the gallery images in the same request.
-
-    New follow-up fields (need_followup / owner_followup_date /
-    followup_remaining_days) are handled entirely by the serializer:
-      - `followup_remaining_days` is a read-only computed property.
-      - `need_followup` defaults to True in the model.
-      - `owner_followup_date` is validated against `need_followup`.
-    """
-
-    profile = getattr(request.user, "profile", None)
-
-    # The model uses `property_status`, not `status`. Normalize the
-    # incoming payload so the frontend can keep sending either name.
-    data = request.data.copy()
-
-    if not data.get("property_status"):
-        data["property_status"] = data.get("status") or "draft"
-
-    # Strip fields the serializer must not validate directly:
-    #   - "status":        alias already mapped to property_status
-    #   - "gallery_images": file list, handled via request.FILES below
-    #   - "followup_remaining_days": computed read-only property
-    data.pop("status", None)
-    data.pop("gallery_images", None)
-    data.pop("followup_remaining_days", None)
-
-    # Normalize empty-string follow-up inputs so DRF's field parsers
-    # don't choke (an empty "" is not a valid datetime).
-    if data.get("owner_followup_date") == "":
-        data["owner_followup_date"] = None
-
-    if data.get("need_followup") in ("", None):
-        # Explicit None from the client -> fall back to the model default.
-        data.pop("need_followup", None)
-
-    serializer = CrmListingSerializer(
-        data=data,
-        context={"request": request},
-    )
-
-    if not serializer.is_valid():
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-    # Save the listing with audit fields assigned.
-    listing = serializer.save(
-        created_by=profile,
-        updated_by=profile,
-    )
-
-    # Handle gallery images (many files under "gallery_images").
-    images = request.FILES.getlist("gallery_images")
-    for image in images:
-        ListingImage.objects.create(listing=listing, image=image)
-
-    # Re-serialize so the response includes gallery_images, file URLs,
-    # nested FK objects, and the computed followup_remaining_days.
-    return Response(
-        {
-            "message": "Listing created successfully.",
-            "data": CrmListingSerializer(
-                listing,
-                context={"request": request},
-            ).data,
-        },
-        status=status.HTTP_201_CREATED,
-    )
-
-##############################
-# Fetching Filtering Helper
 
 # ---------------------------------------------------------------------------
-# Filter helper
+# Filter bar
 # ---------------------------------------------------------------------------
-
 def _apply_filter_bar(queryset, request):
     """
-    Apply the frontend filter bar logic. Works on any base queryset
-    (all listings or my listings) so both views behave identically.
-
     Supported `?filter=` values:
         Status:    draft | live | sold | rented | under_mou | under_reservation
         Offer:     sale | rent | rent_and_sale
         Category:  residential | commercial | agricultural | industrial | investment
-        Booleans:  hot_deal | marketing | confirmed | property_finder
-        Follow-up: followup_due | followup_overdue
-                   followup_this_week | followup_upcoming
+        Booleans:  hot_deal | marketing | confirmed | property_finder | property_finder_request
+        Follow-up: followup_due | followup_overdue | followup_this_week | followup_upcoming
 
-    Additional direct params:
-        ?need_followup=true|false   (boolean toggle, combinable with `filter`)
+    Additional:
+        ?need_followup=true|false   (combinable with `filter`)
     """
     filter_type = request.query_params.get("filter")
     today = timezone.localdate()
 
     if filter_type == "draft":
-        # Draft means: explicit draft OR status not set yet.
         queryset = queryset.filter(
             Q(property_status="draft") | Q(property_status__isnull=True)
         )
@@ -8179,7 +8096,6 @@ def _apply_filter_bar(queryset, request):
     elif filter_type == "under_reservation":
         queryset = queryset.filter(property_status__iexact="under_reservation")
 
-    # Offer filters (sale / rent / rent_and_sale)
     elif filter_type == "sale":
         queryset = queryset.filter(property_offer__iexact="sale")
     elif filter_type == "rent":
@@ -8187,7 +8103,6 @@ def _apply_filter_bar(queryset, request):
     elif filter_type == "rent_and_sale":
         queryset = queryset.filter(property_offer__iexact="rent_and_sale")
 
-    # Category filters
     elif filter_type == "residential":
         queryset = queryset.filter(property_category__iexact="residential")
     elif filter_type == "commercial":
@@ -8199,7 +8114,6 @@ def _apply_filter_bar(queryset, request):
     elif filter_type == "investment":
         queryset = queryset.filter(property_category__iexact="investment")
 
-    # Booleans
     elif filter_type == "hot_deal":
         queryset = queryset.filter(hot_deal=True)
     elif filter_type == "marketing":
@@ -8208,8 +8122,9 @@ def _apply_filter_bar(queryset, request):
         queryset = queryset.filter(confirmed=True)
     elif filter_type == "property_finder":
         queryset = queryset.filter(property_finder=True)
+    elif filter_type == "property_finder_request":
+        queryset = queryset.filter(property_finder_request=True)
 
-    # NEW — follow-up filters
     elif filter_type == "followup_due":
         queryset = queryset.filter(
             need_followup=True,
@@ -8232,103 +8147,92 @@ def _apply_filter_bar(queryset, request):
             owner_followup_date__date__gt=today,
         )
 
-    # Direct boolean toggle: ?need_followup=true/false
-    # Works alongside `?filter=` — e.g. `?filter=live&need_followup=true`
+    # Direct boolean toggle
     need_followup_param = request.query_params.get("need_followup")
     if need_followup_param in ("true", "false"):
-        queryset = queryset.filter(
-            need_followup=(need_followup_param == "true")
-        )
+        queryset = queryset.filter(need_followup=(need_followup_param == "true"))
 
     return queryset
 
 
-def _get_user_profile(request):
-    """Safe access to the authenticated user's profile."""
-    return getattr(request.user, "profile", None)
+# ==========================================
+# CREATE
+# ==========================================
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
+def listing_create(request):
+    """
+    Create a new CRM listing.
+    - Multipart form-data (gallery images supported)
+    - property_status defaults to "draft"
+    - created_by / updated_by auto-assigned
+    """
+    profile = getattr(request.user, "profile", None)
+
+    data = _clean_payload(request.data)
+
+    # Normalize "status" -> "property_status"
+    if not data.get("property_status"):
+        data["property_status"] = data.get("status") or "draft"
+
+    # Strip read-only / file-list fields before validation
+    data.pop("status", None)
+    data.pop("gallery_images", None)
+    data.pop("followup_remaining_days", None)
+
+    if data.get("need_followup") in ("", None):
+        data.pop("need_followup", None)
+
+    serializer = CrmListingSerializer(data=data, context={"request": request})
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    listing = serializer.save(created_by=profile, updated_by=profile)
+
+    # Gallery images
+    for image in request.FILES.getlist("gallery_images"):
+        ListingImage.objects.create(listing=listing, image=image)
+
+    return Response(
+        {
+            "message": "Listing created successfully.",
+            "data": CrmListingSerializer(listing, context={"request": request}).data,
+        },
+        status=status.HTTP_201_CREATED,
+    )
 
 
-def _get_user_role(profile):
-    """Safe access to the user role as a lowercase string."""
-    role = getattr(profile, "role", "user") if profile else "user"
-    return str(role).lower()
-
-
-# ---------------------------------------------------------------------------
-# View 1 — get_all_listing
-# ---------------------------------------------------------------------------
-
+# ==========================================
+# LIST — all listings
+# ==========================================
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_all_listing(request):
-    """
-    Preview / browse ALL listings.
-
-    Any authenticated user (regardless of role) can fetch and view
-    every listing. Use `get_my_listing` to see only listings the
-    current user created.
-
-    Query params:
-        ?filter=draft|live|sold|rented|under_mou|under_reservation
-                |sale|rent|rent_and_sale
-                |residential|commercial|agricultural|industrial|investment
-                |hot_deal|marketing|confirmed|property_finder
-                |followup_due|followup_overdue|followup_this_week|followup_upcoming
-        ?need_followup=true|false   (combinable with `filter`)
-    """
     queryset = (
         CrmListing.objects
-        # select_related: serializer touches all of these per row.
-        # Without it, each row triggers ~10 extra queries.
         .select_related(
-            "created_by",
-            "updated_by",
-            "listing_owner",
-            "listing_source",
-            "ad_zone",
-            "area",
-            "zone",
-            "sector",
-            "ownership",
+            "created_by", "updated_by", "listing_owner", "listing_source",
+            "ad_zone", "area", "zone", "sector", "ownership",
         )
-        # prefetch_related: reverse FK, needs its own query.
         .prefetch_related("gallery_images")
         .order_by("-created_at")
     )
-
-    # Apply the frontend filter bar (no role-based row filtering here —
-    # every authenticated user sees every listing on this endpoint).
     queryset = _apply_filter_bar(queryset, request)
 
     serializer = CrmListingSerializer(
-        queryset,
-        many=True,
-        context={"request": request},
+        queryset, many=True, context={"request": request},
     )
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 
-# ---------------------------------------------------------------------------
-# View 2 — get_my_listing
-# ---------------------------------------------------------------------------
-
+# ==========================================
+# LIST — my listings
+# ==========================================
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_my_listing(request):
-    """
-    Listings created by the authenticated user only.
-
-    Equivalent to:
-        CrmListing.objects.filter(created_by=request.user.profile)
-
-    - If the user has no profile, returns an empty list (not an error).
-    - Same filter-bar query params as get_all_listing, including the
-      follow-up filters (followup_due, followup_overdue, ...).
-    """
     user_profile = _get_user_profile(request)
-
-    # No profile -> no listings. Returning [] is friendlier than a 403
-    # because the client can still render the empty state.
     if not user_profile:
         return Response([], status=status.HTTP_200_OK)
 
@@ -8336,67 +8240,32 @@ def get_my_listing(request):
         CrmListing.objects
         .filter(created_by=user_profile)
         .select_related(
-            "created_by",
-            "updated_by",
-            "listing_owner",
-            "listing_source",
-            "ad_zone",
-            "area",
-            "zone",
-            "sector",
-            "ownership",
+            "created_by", "updated_by", "listing_owner", "listing_source",
+            "ad_zone", "area", "zone", "sector", "ownership",
         )
         .prefetch_related("gallery_images")
         .order_by("-created_at")
     )
-
-    # Apply the same filter bar as the "all listings" view
     queryset = _apply_filter_bar(queryset, request)
 
     serializer = CrmListingSerializer(
-        queryset,
-        many=True,
-        context={"request": request},
+        queryset, many=True, context={"request": request},
     )
     return Response(serializer.data, status=status.HTTP_200_OK)
 
-# ---------- DETAIL ----------
-# @api_view(['GET'])
-# @permission_classes([IsAuthenticated])
-# def listing_detail(request, pk):
-#     try:
-#         obj = CrmListing.objects.get(pk=pk)
-#     except CrmListing.DoesNotExist:
-#         return Response({"error": "Listing not found."}, status=status.HTTP_404_NOT_FOUND)
-        
-#     serializer = CrmListingSerializer(obj)
-#     return Response(serializer.data, status=status.HTTP_200_OK)
 
-# Yes — it needs a small but important update. Your version works, but it's missing context={"request": request}, which means the response will not include absolute file URLs (title_deed_url, cover_image_url) and nested detail objects that depend on the request.
-
-@api_view(['GET'])
+# ==========================================
+# DETAIL
+# ==========================================
+@api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def listing_detail(request, pk):
-    """
-    Retrieve a single CRM listing by ID.
-
-    Any authenticated user can view any listing (same rule as
-    `get_all_listing`). To see only listings they own, the frontend
-    should use `get_my_listing` for the list view.
-    """
     try:
         obj = (
             CrmListing.objects
             .select_related(
-                "created_by",
-                "updated_by",
-                "listing_owner",
-                "listing_source",
-                "ad_zone",
-                "area",
-                "zone",
-                "sector",
-                "ownership",
+                "created_by", "updated_by", "listing_owner", "listing_source",
+                "ad_zone", "area", "zone", "sector", "ownership",
             )
             .prefetch_related("gallery_images")
             .get(pk=pk)
@@ -8407,67 +8276,17 @@ def listing_detail(request, pk):
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    serializer = CrmListingSerializer(
-        obj,
-        context={"request": request},
-    )
+    serializer = CrmListingSerializer(obj, context={"request": request})
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 
-
-# ---------------------------------------------------------------------------
-# Payload normalizer
-# ---------------------------------------------------------------------------
-
-def _clean_payload(data):
-    """
-    Normalize empty strings to None so DRF's type validators
-    don't choke on "" for DateField / DateTimeField / DecimalField.
-
-    NOTE: `data` for multipart is a QueryDict (immutable).
-    We return a plain dict — safe to pass to the serializer as long
-    as we don't rely on `request.FILES` afterwards (we read files
-    separately via request.FILES).
-    """
-    NUMERIC_OR_DATE = {
-        # Dates / datetimes
-        "issue_expiry",
-        "owner_followup_date",   # NEW — empty string is not a valid datetime
-        # Decimals / integers
-        "sale_price", "sale_price_sqft", "service_charge",
-        "rent_price", "rent_price_yearly",
-        "bedrooms", "bathrooms", "parking",
-    }
-
-    cleaned = data.copy()
-    for key, value in cleaned.items():
-        if value == "" and key in NUMERIC_OR_DATE:
-            cleaned[key] = None
-    return cleaned
-
-
-# ---------------------------------------------------------------------------
+# ==========================================
 # UPDATE
-# ---------------------------------------------------------------------------
-
+# ==========================================
 @api_view(["PUT", "PATCH"])
 @permission_classes([IsAuthenticated])
 @parser_classes([MultiPartParser, FormParser])
 def listing_update(request, pk):
-    """
-    Update a listing (PUT = full, PATCH = partial).
-
-    - Accepts multipart/form-data so files can be replaced.
-    - Auto-sets `updated_by` to the authenticated user.
-    - Adds any new `gallery_images` files uploaded with the request.
-    - Does NOT replace existing gallery images — use
-      `listing_image_delete` to remove individual images.
-
-    Follow-up fields:
-      - `need_followup` and `owner_followup_date` are writable.
-      - `followup_remaining_days` is a computed, read-only property
-        and is stripped from the payload before validation.
-    """
     try:
         listing = CrmListing.objects.get(pk=pk)
     except CrmListing.DoesNotExist:
@@ -8477,27 +8296,16 @@ def listing_update(request, pk):
         )
 
     partial = request.method == "PATCH"
-
-    # request.data is a QueryDict (immutable) for multipart — copy it,
-    # normalize empty numeric/date/datetime strings to None.
     payload = _clean_payload(request.data)
 
-    # Strip fields the serializer must not validate directly:
-    #   - "gallery_images":         file list, handled via request.FILES
-    #   - "followup_remaining_days": computed read-only property
     payload.pop("gallery_images", None)
     payload.pop("followup_remaining_days", None)
 
-    # Normalize the `status` alias to `property_status` if the frontend
-    # still sends the old name.
     if "status" in payload and not payload.get("property_status"):
         payload["property_status"] = payload.pop("status")
     else:
         payload.pop("status", None)
 
-    # Normalize an empty `need_followup` string (multipart quirk).
-    # If the client sends "" we drop the key so the instance's
-    # existing value is kept on PATCH.
     if payload.get("need_followup") == "":
         payload.pop("need_followup", None)
 
@@ -8507,44 +8315,31 @@ def listing_update(request, pk):
         partial=partial,
         context={"request": request},
     )
-
     if not serializer.is_valid():
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     profile = getattr(request.user, "profile", None)
     listing = serializer.save(updated_by=profile)
 
-    # Handle newly uploaded gallery images (append, not replace).
-    images = request.FILES.getlist("gallery_images")
-    for image in images:
+    # Append new gallery images
+    for image in request.FILES.getlist("gallery_images"):
         ListingImage.objects.create(listing=listing, image=image)
 
     return Response(
         {
             "message": "Listing updated successfully.",
-            "data": CrmListingSerializer(
-                listing,
-                context={"request": request},
-            ).data,
+            "data": CrmListingSerializer(listing, context={"request": request}).data,
         },
         status=status.HTTP_200_OK,
     )
 
 
-# ---------------------------------------------------------------------------
-# DELETE (listing)
-# ---------------------------------------------------------------------------
-
+# ==========================================
+# DELETE — listing
+# ==========================================
 @api_view(["DELETE"])
 @permission_classes([IsAuthenticated])
 def listing_delete(request, pk):
-    """
-    Delete a listing and every related row (gallery images cascade).
-
-    IMPORTANT: Django's cascade deletes the DB rows but NOT the files
-    on disk. We must delete each file manually before the row disappears,
-    otherwise the media storage accumulates orphaned files forever.
-    """
     try:
         obj = (
             CrmListing.objects
@@ -8558,22 +8353,16 @@ def listing_delete(request, pk):
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # 1. Delete FileField / ImageField files on disk BEFORE the rows
-    if obj.title_deed:
-        obj.title_deed.delete(save=False)
-    if obj.cover_image:
-        obj.cover_image.delete(save=False)
-    if obj.video_1:
-        obj.video_1.delete(save=False)
-    if obj.video_2:
-        obj.video_2.delete(save=False)
+    # Delete files on disk first
+    if obj.title_deed:  obj.title_deed.delete(save=False)
+    if obj.cover_image: obj.cover_image.delete(save=False)
+    if obj.video_1:     obj.video_1.delete(save=False)
+    if obj.video_2:     obj.video_2.delete(save=False)
 
-    # 2. Delete each gallery image file on disk
     for img in obj.gallery_images.all():
         if img.image:
             img.image.delete(save=False)
 
-    # 3. Delete the DB row (cascades to ListingImage rows)
     obj.delete()
 
     return Response(
@@ -8581,17 +8370,13 @@ def listing_delete(request, pk):
         status=status.HTTP_200_OK,
     )
 
-# ---------------------------------------------------------------------------
-# DELETE (single gallery image)
-# ---------------------------------------------------------------------------
 
+# ==========================================
+# DELETE — single gallery image
+# ==========================================
 @api_view(["DELETE"])
 @permission_classes([IsAuthenticated])
 def listing_image_delete(request, pk):
-    """
-    Delete a single gallery image.
-    Removes both the file on disk and the DB row.
-    """
     try:
         image = ListingImage.objects.select_related("listing").get(pk=pk)
     except ListingImage.DoesNotExist:
@@ -8600,7 +8385,6 @@ def listing_image_delete(request, pk):
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # Delete the physical file first, then the DB row.
     if image.image:
         image.image.delete(save=False)
 
@@ -8611,12 +8395,14 @@ def listing_image_delete(request, pk):
         status=status.HTTP_200_OK,
     )
 
+
 # Listing Dashboard
-
-
 # ---------------------------------------------------------------------------
 # Shared count builder
 # ---------------------------------------------------------------------------
+
+
+
 
 def _build_listing_counts(queryset):
     """

@@ -1303,6 +1303,45 @@ class CrmListing(models.Model):
     ]
 
     # ------------------------------------------------------------------
+    # Reference — auto-generated if empty, but user can override
+    # ------------------------------------------------------------------
+    # Mapping tables for building the reference. Keeping them as class
+    # attributes makes them easy to extend without touching save().
+    #
+    # The generated format is:
+    #     BC-{OFFER}-{TYPE}-{NUMBER}
+    #   e.g.  BC-S-AP-01   (Sale · Apartment · #01)
+    #         BC-R-V-03    (Rent · Villa · #03)
+    #         BC-SR-TH-07  (Sale & Rent · Townhouse · #07)
+    #
+    # If the user supplies a custom reference_no in the payload, it is
+    # preserved as-is and never overwritten by save().
+    # ------------------------------------------------------------------
+
+    REFERENCE_OFFER_MAP = {
+        'sale':          'S',
+        'rent':          'R',
+        'rent_and_sale': 'SR',
+    }
+
+    REFERENCE_TYPE_MAP = {
+        'apartment':            'AP',
+        'villa':                'V',
+        'building':             'B',
+        'land':                 'L',
+        'office':               'O',
+        'commercial building':  'CB',
+        'studio':               'ST',
+        'shop':                 'SH',
+        'twin villa':           'TV',
+        'townhouse':            'TH',
+        'compound':             'C',
+        'farm':                 'F',
+        'traditional house':    'TR',
+        'penthouse':            'PT',
+    }
+
+    # ------------------------------------------------------------------
     # People & Relationships
     # ------------------------------------------------------------------
 
@@ -1342,19 +1381,16 @@ class CrmListing(models.Model):
     )
 
     # ------------------------------------------------------------------
-    # Reference
-    #
-    # NOTE: This field is NOT unique. `save()` auto-generates it, and
-    #       `blank=True` means callers may submit "". Making it unique
-    #       would crash the second time an empty reference is saved,
-    #       because multiple empty strings are NOT allowed by a UNIQUE index.
+    # Reference — NOT unique on the DB level (empty strings allowed),
+    # but generated values are practically unique via the increment logic.
     # ------------------------------------------------------------------
 
     reference_no = models.CharField(
         max_length=50,
         blank=True,
         db_index=True,
-        help_text="Auto-generated reference",
+        help_text="Auto-generated reference (or user-supplied). "
+                  "Format: BC-{OFFER}-{TYPE}-{NUMBER}",
     )
 
     # ------------------------------------------------------------------
@@ -1380,255 +1416,99 @@ class CrmListing(models.Model):
     # Category / Offer / Status
     # ------------------------------------------------------------------
 
-    property_status = models.CharField(
-        choices=STATUS_CHOICES,
-        null=True, blank=True,
-        max_length=250,
+    property_status = models.CharField(choices=STATUS_CHOICES, null=True, blank=True, max_length=250,
         help_text="Status of property / draft live sold rented under mou under reservation",
     )
-    property_offer = models.CharField(
-        choices=OFFER,
-        null=True, blank=True,
-        max_length=250,
-        help_text="Offer of property sale OR rent",
-    )
-    property_category = models.CharField(
-        choices=CATEGORY,
-        null=True, blank=True,
-        max_length=250,
-        help_text="Property Category / residential, commercial",
-    )
-    # Free text — no choices, so max_length must be large enough for any
-    # user-typed description. 250 matches the other text fields.
-    property_type = models.CharField(
-        null=True, blank=True,
-        max_length=250,
-        help_text="Type of property / Villa-Land-Apartment",
-    )
+    empty = models.BooleanField(default=False, help_text="The Listing is need marketing or not",)
+    occupied = models.BooleanField(default=False, help_text="The Listing is need marketing or not",)
+    evacuation_date = models.DateField(null=True, blank=True, help_text="Date from")
+
+    property_offer = models.CharField(choices=OFFER, null=True, blank=True, max_length=250, help_text="Offer of property sale OR rent",)
+    property_category = models.CharField(choices=CATEGORY, null=True, blank=True, max_length=250, help_text="Property Category / residential, commercial",)
+    property_type = models.CharField(null=True, blank=True, max_length=250, help_text="Type of property / Villa-Land-Apartment",)
 
     # ------------------------------------------------------------------
     # Unit / Rooms
-    #
-    # NOTE on unit_no uniqueness:
-    #   - Do NOT use `unique=True` together with `null=True, blank=True`
-    #     unless you also normalize empty strings to None in save().
-    #   - A field-level `unique=True` on MySQL allows only ONE NULL row,
-    #     so the 2nd listing with empty unit_no would crash.
-    #   - If you need uniqueness, prefer:
-    #         models.UniqueConstraint(
-    #             fields=["unit_no"],
-    #             condition=Q(unit_no__isnull=False),
-    #             name="unique_unit_no_when_set",
-    #         )
-    #     and normalize "" -> None in save().
     # ------------------------------------------------------------------
 
-    unit_no = models.CharField(
-        unique=True,
-        null=True, blank=True,
-        max_length=250,
-        help_text="Unit number or identifier",
-    )
+    unit_no = models.CharField(unique=True, null=True, blank=True, max_length=250, help_text="Unit number or identifier",)
     bedrooms = models.PositiveIntegerField(blank=True, null=True)
     bathrooms = models.PositiveIntegerField(blank=True, null=True)
     parking = models.PositiveIntegerField(blank=True, null=True)
-    furnished = models.CharField(
-        max_length=250, blank=True, null=True,
-        help_text="Furniture status of listing",
-    )
+    furnished = models.CharField(max_length=250, blank=True, null=True, help_text="Furniture status of listing", )
 
     # ------------------------------------------------------------------
     # Spaces
     # ------------------------------------------------------------------
 
-    plot_size = models.CharField(
-        max_length=250, blank=True, null=True,
-        help_text="Plot size of listing (square feet / meters)",
-    )
-    built_up_area = models.CharField(
-        max_length=250, blank=True, null=True,
-        help_text="Built-up area of listing (square feet / meters)",
-    )
+    plot_size = models.CharField(max_length=250, blank=True, null=True, help_text="Plot size of listing (square feet / meters)",)
+    built_up_area = models.CharField(max_length=250, blank=True, null=True, help_text="Built-up area of listing (square feet / meters)",)
 
     # ------------------------------------------------------------------
     # Pricing — Sale
-    #
-    # NOTE: `default=Decimal('0.00')` together with `null=True` is
-    #       ambiguous: "not set" can mean 0 or NULL. Cleaner is
-    #       null=True, default=None. Kept as-is to avoid breaking
-    #       existing data, but consider migrating later.
     # ------------------------------------------------------------------
 
-    sale_price = models.DecimalField(
-        max_digits=14, decimal_places=2,
-        default=Decimal('0.00'), blank=True, null=True,
-    )
-    sale_price_sqft = models.DecimalField(
-        max_digits=12, decimal_places=2,
-        default=Decimal('0.00'), blank=True, null=True,
-    )
-    payment_method = models.CharField(
-        max_length=250, blank=True, null=True,
-        help_text="Payment method of listing",
-    )
-    service_charge = models.DecimalField(
-        max_digits=12, decimal_places=2,
-        default=Decimal('0.00'), blank=True, null=True,
-    )
+    sale_price = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'), blank=True, null=True,)
+    sale_price_sqft = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), blank=True, null=True,)
+    payment_method = models.CharField(max_length=250, blank=True, null=True, help_text="Payment method of listing",)
+    service_charge = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), blank=True, null=True,)
 
     # ------------------------------------------------------------------
     # Pricing — Rent
     # ------------------------------------------------------------------
 
-    rent_price = models.DecimalField(
-        max_digits=12, decimal_places=2,
-        default=Decimal('0.00'), blank=True, null=True,
-    )
-    rent_price_yearly = models.DecimalField(
-        max_digits=12, decimal_places=2,
-        default=Decimal('0.00'), blank=True, null=True,
-    )
-    rent_type = models.CharField(
-        max_length=250, blank=True, null=True,
-        help_text="Type of rent (e.g., Monthly, Yearly)",
-    )
+    rent_price = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), blank=True, null=True,)
+    rent_price_yearly = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), blank=True, null=True,)
+    rent_type = models.CharField(max_length=250, blank=True, null=True, help_text="Type of rent (e.g., Monthly, Yearly)",)
 
     # ------------------------------------------------------------------
     # Location (text)
     # ------------------------------------------------------------------
 
-    municipality_no = models.CharField(
-        _("municipality_no"),
-        max_length=255, blank=True, null=True,
-    )
-    municipality = models.CharField(
-        _("municipality"),
-        max_length=255, blank=True, null=True,
-        help_text="Abu Dhabi",
-    )
+    municipality_no = models.CharField(_("municipality_no"), max_length=255, blank=True, null=True,)
+    municipality = models.CharField(_("municipality"), max_length=255, blank=True, null=True, help_text="Abu Dhabi",)
 
     # ------------------------------------------------------------------
     # Location (FK hierarchy: AdZone -> Area -> Zone -> Sector)
     # ------------------------------------------------------------------
-    # Looking at your CrmListing model:
-    # AdZone, Area, Zone, Sector are linked together by Foreign Keys (Parent → Child). They are a geographical tree.
 
-    ad_zone = models.ForeignKey(
-        AdZone, on_delete=models.PROTECT,
-        related_name='properties',
-        null=True, blank=True,
-        help_text="External, Internal, Island",
-    )
-    area = models.ForeignKey(
-        Area, on_delete=models.PROTECT,
-        related_name='properties',
-        null=True, blank=True,
-        help_text="Al Reem Island",
-    )
-    zone = models.ForeignKey(
-        Zone, on_delete=models.PROTECT,
-        related_name='properties',
-        null=True, blank=True,
-        help_text="Marina Square",
-    )
+    ad_zone = models.ForeignKey(AdZone, on_delete=models.PROTECT, related_name='properties', null=True, blank=True, help_text="External, Internal, Island",)
+    area = models.ForeignKey(Area, on_delete=models.PROTECT, related_name='properties', null=True, blank=True, help_text="Al Reem Island",)
+    zone = models.ForeignKey(Zone, on_delete=models.PROTECT, related_name='properties', null=True, blank=True, help_text="Marina Square",)
     
-    sector = models.ForeignKey(
-        Sector, on_delete=models.PROTECT,
-        related_name='properties',
-        null=True, blank=True,
-        help_text="Sub zone / Ocean Square / sub-community",
-    )
-    ownership = models.ForeignKey(
-        Ownership, on_delete=models.PROTECT,
-        related_name='properties',
-        null=True, blank=True,
-        help_text="Freehold, Off-plan, Private",
-    )
+    sector = models.ForeignKey(Sector, on_delete=models.PROTECT, related_name='properties', null=True, blank=True, help_text="Sub zone / Ocean Square / sub-community",)
+    ownership = models.ForeignKey(Ownership, on_delete=models.PROTECT, related_name='properties', null=True, blank=True, help_text="Freehold, Off-plan, Private",)
 
-    project_name = models.CharField(
-        max_length=250, blank=True, null=True,
-        help_text="Project name in off-plan",
-    )
+    project_name = models.CharField(max_length=250, blank=True, null=True, help_text="Project name in off-plan", )
 
     # ------------------------------------------------------------------
     # Property Details
     # ------------------------------------------------------------------
 
-    road_name = models.CharField(
-        _("road name"),
-        max_length=255, blank=True, null=True,
-    )
-    # FIX: verbose_name was wrongly copied from road_name.
-    land_no = models.CharField(
-        _("land no"),
-        max_length=255, blank=True, null=True,
-    )
-    plot_no = models.CharField(
-        _("plot number"),
-        max_length=255, blank=True, null=True,
-    )
-    # FIX: verbose_name was wrongly copied from plot_no.
-    plot_address = models.CharField(
-        _("plot address"),
-        max_length=255, blank=True, null=True,
-    )
+    road_name = models.CharField(_("road name"),max_length=255, blank=True, null=True, )
+    land_no = models.CharField(_("land no"), max_length=255, blank=True, null=True,)
+    plot_no = models.CharField(_("plot number"), max_length=255, blank=True, null=True,)
+    plot_address = models.CharField(_("plot address"), max_length=255, blank=True, null=True,)
 
-    location_text = models.CharField(
-        max_length=255, blank=True, null=True,
-        help_text="Human-readable location string",
-    )
-    location_url = models.URLField(
-        null=True, blank=True, max_length=1000,
-        help_text="Link to property location (e.g. Google Maps URL)",
-    )
+    location_text = models.CharField(max_length=255, blank=True, null=True, help_text="Human-readable location string",)
+    location_url = models.URLField(null=True, blank=True, max_length=1000, help_text="Link to property location (e.g. Google Maps URL)",)
 
     # ------------------------------------------------------------------
     # Description
     # ------------------------------------------------------------------
 
-    title_description = models.CharField(
-        max_length=350, blank=True, null=True,
-        help_text="Title of the description",
-    )
-    description = models.TextField(
-        blank=True, null=True,
-        help_text="Things to do / Details",
-    )
-    notes = models.CharField(
-        max_length=350, blank=True, null=True,
-        help_text="Notes of the description",
-    )
+    title_description = models.CharField(max_length=350, blank=True, null=True, help_text="Title of the description",)
+    description = models.TextField(blank=True, null=True, help_text="Things to do / Details",)
+    notes = models.CharField(max_length=350, blank=True, null=True, help_text="Notes of the description",)
 
     # ------------------------------------------------------------------
     # Legal / Permit
-    #
-    # FIX: `permit_status unique=True` is wrong — status is not unique.
-    #      If kept, only ONE listing in the DB could have "paid", only
-    #      one "approved", etc. The second would raise IntegrityError.
-    #
-    # NOTE on permit_no:
-    #   Same warning as unit_no — field-level `unique=True` + `null=True`
-    #   is fragile. Prefer a UniqueConstraint with condition=Q(isnull=False)
-    #   and normalize "" -> None in save().
     # ------------------------------------------------------------------
 
-    permit_type = models.CharField(
-        max_length=200, blank=True, null=True,
-        help_text="Permit type",
-    )
-    permit_no = models.CharField(
-        unique=True,
-        max_length=200, blank=True, null=True,
-        help_text="Permit No.",
-    )
-    permit_status = models.CharField(
-        max_length=200, blank=True, null=True,
-        help_text="Permit Status / paid / approved / ...",
-    )
+    permit_type = models.CharField(max_length=200, blank=True, null=True, help_text="Permit type", )
+    permit_no = models.CharField(unique=True, max_length=200, blank=True, null=True, help_text="Permit No.",)
+    permit_status = models.CharField(max_length=200, blank=True, null=True, help_text="Permit Status / paid / approved / ...",)
     title_deed = models.FileField(
-        # FIX: use the module-level callable directly. The old
-        # `_uuid_upload_path(...)` factory returned a closure that
-        # Django could not serialize into migrations.
         upload_to=listing_title_deed_upload_path,
         null=True, blank=True,
         validators=[
@@ -1640,10 +1520,8 @@ class CrmListing(models.Model):
         help_text="Title deed document (PDF or image, max 10 MB)",
     )
     issue_expiry = models.DateField(null=True, blank=True)
-    property_finder = models.BooleanField(
-        default=False,
-        help_text="The Listing is inserted in Property Finder",
-    )
+    property_finder = models.BooleanField(default=False, help_text="The Listing is inserted in Property Finder",)
+    property_finder_request = models.BooleanField(default=False, help_text="The Listing is inserted in Property Finder",)
 
     # ------------------------------------------------------------------
     # Amenities (Boolean flags)
@@ -1679,10 +1557,6 @@ class CrmListing(models.Model):
 
     # ------------------------------------------------------------------
     # Media
-    #
-    # FIX: cover/video fields now use module-level upload_to callables
-    #      (previously they used the string 'listings/covers/' etc.,
-    #      which kept the original filename and caused collisions).
     # ------------------------------------------------------------------
 
     cover_image = models.ImageField(
@@ -1727,8 +1601,6 @@ class CrmListing(models.Model):
         verbose_name_plural = _("CRM Listings")
         ordering = ("-created_at",)
 
-        # Indexes for the fields that will be filtered/sorted on most
-        # often (status, offer, category, FK hierarchy, reference).
         indexes = [
             models.Index(fields=["property_status"]),
             models.Index(fields=["property_offer"]),
@@ -1748,13 +1620,9 @@ class CrmListing(models.Model):
     def followup_remaining_days(self):
         """
         Days between 'now' and owner_followup_date.
-
           None  -> no follow-up scheduled
-          0     -> due today (or overdue, since clamped)
+          0     -> due today (or overdue, clamped)
           > 0   -> days remaining
-
-        NOTE: `max(delta, 0)` clamps overdue to 0. If you want overdue
-        to show as a negative number, return `delta` instead.
         """
         if not self.owner_followup_date:
             return None
@@ -1765,13 +1633,79 @@ class CrmListing(models.Model):
     # Methods
     # ------------------------------------------------------------------
 
-    def save(self, *args, **kwargs):
-        # FIX: attribute is `reference_no`, not `reference`. The old
-        # code raised AttributeError on every save.
-        if not self.reference_no:
-            self.reference_no = f"BC-S-{uuid.uuid4().hex[:8].upper()}"
+    def _build_reference_prefix(self):
+        """
+        Build the `BC-{OFFER}-{TYPE}` prefix from the current instance
+        fields. Falls back to sensible defaults when a field is empty.
 
-        # FIX: normalize "" -> None so that `unique=True` on nullable
+            property_offer  -> S | R | SR  (default: S)
+            property_type   -> AP | V | B | L | O | CB | ST | SH | TV | TH
+                             | C | F | TR | PT  (default: X)
+        """
+        offer_code = self.REFERENCE_OFFER_MAP.get(
+            (self.property_offer or "").strip().lower(),
+            "S",  # fallback
+        )
+
+        type_code = self.REFERENCE_TYPE_MAP.get(
+            (self.property_type or "").strip().lower(),
+            "X",  # fallback for unknown / empty type
+        )
+
+        return f"BC-{offer_code}-{type_code}"
+
+    def _generate_reference_no(self):
+        """
+        Generate the next reference number using the pattern:
+            BC-{OFFER}-{TYPE}-{NUMBER}
+
+        The `{NUMBER}` segment is a global ascending counter starting at 01.
+        It's derived from the maximum numeric suffix currently in the DB,
+        so the sequence stays monotonic even if some rows are deleted
+        (deletions do NOT create gaps-in-time but DO free the number;
+        new inserts will not reuse deleted numbers because MAX() is used
+        on the current DB content — see note below).
+
+        NOTE: This is intentionally simple and safe for the current
+        single-instance deployment. For very high concurrency (many
+        simultaneous inserts) an atomic DB-side sequence would be more
+        robust. For this CRM scale, MAX()+1 is sufficient.
+        """
+        prefix = self._build_reference_prefix()
+
+        # Find the highest numeric suffix among existing rows with the
+        # SAME prefix (BC-{offer}-{type}). This keeps per-(offer,type)
+        # sequences independent, which matches the spec ("01, 02, 03…").
+        existing = (
+            CrmListing.objects
+            .filter(reference_no__startswith=f"{prefix}-")
+            .exclude(pk=self.pk)  # in case of update
+            .values_list("reference_no", flat=True)
+        )
+
+        max_num = 0
+        for ref in existing:
+            # ref looks like "BC-S-AP-01" -> take last segment
+            try:
+                tail = ref.rsplit("-", 1)[-1]
+                num = int(tail)
+                if num > max_num:
+                    max_num = num
+            except (ValueError, IndexError):
+                # Ignore malformed references (e.g. user-supplied ones)
+                continue
+
+        next_num = max_num + 1
+        # Zero-pad to 2 digits; grows naturally to 3+ when exceeded.
+        return f"{prefix}-{next_num:02d}"
+
+    def save(self, *args, **kwargs):
+        # ✅ Generate reference only if the user didn't supply one.
+        # This preserves any manually-typed reference.
+        if not self.reference_no or not str(self.reference_no).strip():
+            self.reference_no = self._generate_reference_no()
+
+        # Normalize "" -> None so that `unique=True` on nullable
         # fields (unit_no, permit_no) doesn't blow up on the SECOND
         # blank row. Empty strings are treated as real values by a
         # UNIQUE index; NULLs are not.
@@ -1800,7 +1734,6 @@ class CrmListing(models.Model):
             )
 
     def __str__(self):
-        # FIX: attribute is `reference_no`, not `reference`.
         return self.reference_no or self.unit_no or f"Listing {self.pk}"
 
 
@@ -1814,20 +1747,18 @@ class ListingImage(models.Model):
         on_delete=models.CASCADE,
         related_name='gallery_images',
     )
-    # FIX: use a module-level callable, not the string 'listings/gallery/'.
     image = models.ImageField(upload_to=listing_gallery_image_upload_path)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        # Ascending order so image_1 shows first, image_2 second, etc.
         ordering = ['created_at']
         verbose_name = _("Listing Image")
         verbose_name_plural = _("Listing Images")
 
     def __str__(self):
-        # FIX: field is `reference_no`, not `reference`.
         return f"Image for {self.listing.reference_no} - {self.id}"
 
+        
 
 # Solution	Free Tier / Quota	Credit Card Required?	Notes
 # OpenStreetMap + Leaflet	Completely Free (Nominatim geocoding has no hard monthly quota, but requires compliance with fair use policies)	❌ Not Required	No API Key needed, directly call public services 
