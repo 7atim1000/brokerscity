@@ -257,7 +257,8 @@ path('archive-properties/bulk-assign/', views.archive_property_bulk_assign, name
   # CRM LISTING ENDPOINTS
   # ==========================================
     
-  
+    # View
+    # path('listingview/', views.get_view, name='listing-view',),
     # ------------------------------------------------------------------
     # Listings — list endpoints
     # ------------------------------------------------------------------

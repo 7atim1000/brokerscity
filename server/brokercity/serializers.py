@@ -28,7 +28,7 @@ from .models import (
     # CRM | # Assuming you have Comment and Activity models
     Lead, Comment, Activity, CrmOwner, CrmListing, ListingImage,
     ArchiveOwner, PermitNo, ArchiveProperty, AdZone, Area, Zone, Sector, Ownership, Property,
-    AdZone, Area, Zone, Sector, Ownership, CrmAgentListing
+    AdZone, Area, Zone, Sector, Ownership, CrmAgentListing, View
     
 
 )
@@ -996,6 +996,11 @@ class ListingImageSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "created_at"]
 
 
+class ViewSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = View
+        fields = "__all__"
+
 
 # ---------------------------------------------------------------------------
 # CRM Listing serializer
@@ -1013,6 +1018,7 @@ class CrmListingSerializer(serializers.ModelSerializer):
     zone_detail      = ZoneSerializer(source="zone",            read_only=True)
     sector_detail    = SectorSerializer(source="sector",        read_only=True)
     ownership_detail = OwnershipSerializer(source="ownership",  read_only=True)
+    view_detail      = ViewSerializer(source="view",            read_only=True)  # ✅ NEW
 
     # --------------------------------------------------------------
     # Human-readable helpers
@@ -1035,21 +1041,30 @@ class CrmListingSerializer(serializers.ModelSerializer):
     cover_image_url         = serializers.SerializerMethodField()
     followup_remaining_days = serializers.SerializerMethodField()
 
+    # --------------------------------------------------------------
+    # Writable fields that need explicit null/blank handling
+    # --------------------------------------------------------------
+    unit_no = serializers.CharField(
+        max_length=250, required=False, allow_null=True, allow_blank=True, default=None
+    )
+    permit_no = serializers.CharField(
+        max_length=200, required=False, allow_null=True, allow_blank=True, default=None
+    )
+
     class Meta:
         model = CrmListing
         fields = "__all__"
 
+        # ✅ SerializerMethodField items (title_deed_url, cover_image_url,
+        #    followup_remaining_days) are already read-only, so we no longer
+        #    list them here (DRF 3.14+ raises AssertionError if you do).
         read_only_fields = [
             "id",
-            "reference_no",
             "created_at",
             "updated_at",
             "created_by",
             "updated_by",
             "gallery_images",
-            "title_deed_url",
-            "cover_image_url",
-            "followup_remaining_days",   # computed property
         ]
 
     # --------------------------------------------------------------
@@ -1196,15 +1211,15 @@ class CrmListingSerializer(serializers.ModelSerializer):
             )
 
         # 5) Occupied -> evacuation_date consistency
-        #    Not occupied  -> force evacuation_date=None (ignore whatever was sent)
-        #    Occupied      -> evacuation_date is optional
         occupied = _get("occupied")
         if not occupied:
             attrs["evacuation_date"] = None
 
         return attrs
 
+
         
+                 
 # CrmAgentListing Serializer
 class CrmAgentListingSerializer(serializers.ModelSerializer):
     # ✅ Display helpers

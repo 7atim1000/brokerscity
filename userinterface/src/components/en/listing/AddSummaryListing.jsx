@@ -28,7 +28,18 @@ const FIELD_WRAPPER =
 ============================================================ */
 const DEFAULT_ZONE = "Abu Dhabi";
 const ABU_DHABI_ZONES = [
-    "Abu Dhabi",
+    "Alraha Gardens",
+    "Alraha Beach",
+    "Alraha Golf Gardens",
+    "Alreef",
+    "Bloom Living",
+    "Bloom Gardens",
+    "Yas Island",
+    "Alreeman",
+    "Alreeman-1",
+    "Alreeman-2",
+    "Alreeman Living",
+    "Fay Alreeman",
     "Al Maryah Island",
     "Al Reem Island",
     "Al Raha Beach",

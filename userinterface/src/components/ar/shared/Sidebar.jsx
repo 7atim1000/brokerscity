@@ -115,6 +115,7 @@
                 onMouseEnter={() => isDesktop && setIsHovered(true)}
                 onMouseLeave={() => isDesktop && setIsHovered(false)}
                 className={`
+                    hidden md:flex
                     fixed right-0 top-5 h-screen border-l border-[#8a6a44]/40
                     shadow-[0_0_25px_rgba(0,0,0,0.5)] z-50 overflow-hidden
                     transition-all duration-300 ease-in-out flex flex-col

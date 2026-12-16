@@ -93,6 +93,7 @@ const ROLE_OPTIONS = [
     { value: "leasing_agent", label: "Leasing Agent — وكيل إيجار" },
     { value: "manager",       label: "Manager — مدير" },
     { value: "admin",         label: "Admin — مسؤول" },
+    { value: "owner",         label: "Owner - مالك عقار" },
 ];
 
 const ROLE_LABELS = ROLE_OPTIONS.reduce((acc, r) => {

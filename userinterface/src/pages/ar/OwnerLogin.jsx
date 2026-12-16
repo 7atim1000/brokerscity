@@ -23,14 +23,10 @@ import { usePermissions } from "../../pages/context/PermissionsContext";
 const OWNER = {
     title: "مالك عقار",
     subtitle: "أحمد صالح ربيع ال بريك",
-    // subtitle: "سلطان فاضل مهدي صالح العبيدلي",
     email: "ahmed@example.com",
-    // email: "sultan@example.com",
 };
 
-
 const MIN_PASSWORD_LENGTH = 4;
-// Auto-login fires this long after the user stops typing a valid-length password
 const AUTO_LOGIN_DELAY = 800;
 const AVATAR_CACHE_KEY = "owner_avatar";
 
@@ -41,15 +37,15 @@ function OwnerLogin() {
 
     const [form, setForm] = useState({ email: OWNER.email, password: "" });
     const [msg, setMsg] = useState("");
-    const [isLoggingIn, setIsLoggingIn] = useState(false); // locks the UI (manual submit / success)
-    const [isAutoChecking, setIsAutoChecking] = useState(false); // silent auto-login in flight
+    const [isLoggingIn, setIsLoggingIn] = useState(false);
+    const [isAutoChecking, setIsAutoChecking] = useState(false);
     const [isFocused, setIsFocused] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [avatarUrl, setAvatarUrl] = useState(null);
 
     const passwordRef = useRef(null);
     const isLoggingInRef = useRef(false);
-    const lastTriedRef = useRef(""); // last password already sent to the server
+    const lastTriedRef = useRef("");
     const latestPasswordRef = useRef("");
     const autoTimerRef = useRef(null);
     const attemptLoginRef = useRef(null);
@@ -71,8 +67,7 @@ function OwnerLogin() {
     };
 
     /* --------------------------------------------------------
-       Owner avatar: cached copy first, then refresh from /api/me/
-       when a token exists. Falls back to the icon avatar.
+       Owner avatar
     -------------------------------------------------------- */
     useEffect(() => {
         try {
@@ -105,7 +100,7 @@ function OwnerLogin() {
     }, [BASE]);
 
     /* --------------------------------------------------------
-       Login (manual submit and silent auto-login share this)
+       Login
     -------------------------------------------------------- */
     const attemptLogin = async (password, silent = false) => {
         if (isLoggingInRef.current) return;
@@ -125,7 +120,6 @@ function OwnerLogin() {
         isLoggingInRef.current = true;
         lastTriedRef.current = password;
         setMsg("");
-        // Silent attempts must NOT disable the input, otherwise typing is interrupted
         if (silent) setIsAutoChecking(true);
         else setIsLoggingIn(true);
 
@@ -135,7 +129,6 @@ function OwnerLogin() {
             setIsAutoChecking(false);
         };
 
-        // If the user kept typing during a failed silent attempt, re-check the newer value
         const rescheduleIfChanged = () => {
             const latest = latestPasswordRef.current;
             if (
@@ -180,7 +173,6 @@ function OwnerLogin() {
                     cacheAvatar(resolveImage(data.user.image));
                 }
 
-                // Lock the UI while redirecting (keeps isLoggingInRef = true)
                 setIsAutoChecking(false);
                 setIsLoggingIn(true);
 
@@ -215,12 +207,10 @@ function OwnerLogin() {
             }
         }
     };
-    // Always point to the freshest closure so timers never use stale state
     attemptLoginRef.current = attemptLogin;
 
     /* --------------------------------------------------------
-       Auto-login: when the user pauses typing a valid-length
-       password, try it automatically (silently on failure).
+       Auto-login
     -------------------------------------------------------- */
     useEffect(() => {
         latestPasswordRef.current = form.password;
@@ -255,12 +245,11 @@ function OwnerLogin() {
        Styles / data
     -------------------------------------------------------- */
     const inputBase =
-        "w-full rounded-2xl border border-white/25 border-b-2 border-b-[#a47d52] bg-white/10 backdrop-blur-md " +
+        "w-full rounded-xl sm:rounded-2xl border border-white/25 border-b-2 border-b-[#a47d52] bg-white/10 backdrop-blur-md " +
         "px-4 py-3 text-sm sm:text-base text-right text-white placeholder:text-white/45 " +
         "outline-none transition-all duration-300 " +
-        "focus:ring-4 focus:ring-white/25 focus:border-white/60 hover:border-white/50";
+        "focus:ring-4 focus:ring-[#1e3a8a]/40 focus:border-white/60 hover:border-white/50";
 
-    // useMemo so particles don't jump around on every keystroke
     const particles = useMemo(
         () =>
             Array.from({ length: 14 }, (_, i) => ({
@@ -276,7 +265,12 @@ function OwnerLogin() {
     );
 
     const passwordOk = form.password.length >= MIN_PASSWORD_LENGTH;
-    const passwordStateClass = passwordOk
+    const isBusy = isLoggingIn || isAutoChecking;
+
+    // ✅ Enhanced password state colors
+    const passwordStateClass = isAutoChecking
+        ? "!border-[#60a5fa] !border-b-[#1e3a8a] bg-[#1e3a8a]/25 shadow-[0_0_0_4px_rgba(30,58,138,0.15)] animate-pulse-soft"
+        : passwordOk
         ? "!border-emerald-300/60 !border-b-emerald-300/80 bg-emerald-500/10"
         : form.password.length > 0
         ? "!border-amber-300/60 !border-b-amber-300/80 bg-amber-500/10"
@@ -288,14 +282,23 @@ function OwnerLogin() {
     return (
         <div
             dir="rtl"
-            className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-slate-800"
+            className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#0b1220]"
         >
-            {/* Background image + lighter overlay */}
+            {/* Background image */}
             <div
                 className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat"
                 style={{ backgroundImage: `url(${background})` }}
             />
-            <div className="absolute inset-0 z-0 bg-gradient-to-br from-black/65 via-black/30 to-black/65" />
+
+            {/* ✅ Enhanced blue-tinted overlay — matches #1e3a8a primary theme */}
+            <div className="absolute inset-0 z-0 bg-gradient-to-br from-[#0b1220]/90 via-[#1e3a8a]/45 to-[#0b1220]/90" />
+
+            {/* Soft radial blue glow */}
+            <div className="pointer-events-none absolute inset-0 z-0">
+                <div className="absolute -top-32 -right-32 h-96 w-96 rounded-full bg-[#1e3a8a]/40 blur-3xl" />
+                <div className="absolute -bottom-40 -left-40 h-[28rem] w-[28rem] rounded-full bg-[#172554]/50 blur-3xl" />
+                <div className="absolute top-1/2 left-1/2 h-64 w-64 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#3b82f6]/15 blur-3xl" />
+            </div>
 
             {/* Floating particles */}
             <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
@@ -315,95 +318,79 @@ function OwnerLogin() {
                 ))}
             </div>
 
-            {/* Main content: scrolls naturally on small / short screens */}
-            <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-6 sm:px-6 sm:py-10 lg:px-10">
+            {/* Main content */}
+            <main className="relative z-10 flex flex-1 items-center justify-center px-3 py-5 sm:px-5 sm:py-8 md:px-8 md:py-10 lg:px-10">
                 <div className="flex w-full flex-col items-center justify-center">
                     {/* ---------- LOGIN CARD ---------- */}
                     <section
                         className="
-                            animate-scale-in relative mx-auto w-full max-w-[26rem] sm:max-w-md lg:max-w-lg
-                            overflow-hidden rounded-3xl
-                            border border-white/30 bg-transparent backdrop-blur-2xl backdrop-saturate-150
-                            shadow-[0_30px_80px_rgba(0,0,0,0.4)]
+                            animate-scale-in relative mx-auto w-full
+                            max-w-[24rem] sm:max-w-[26rem] md:max-w-md lg:max-w-lg
+                            overflow-hidden rounded-2xl sm:rounded-3xl
+                            border border-white/25 bg-white/[0.06] backdrop-blur-2xl backdrop-saturate-150
+                            shadow-[0_30px_80px_rgba(0,0,0,0.5)]
+                            ring-1 ring-[#1e3a8a]/30
                         "
                     >
                         {/* Top shimmer bar */}
-                        <div className="relative h-1.5 overflow-hidden bg-gradient-to-r from-[#a47d52] via-[#f1dcc0] to-[#8a6a44]">
-                            <div className="animate-shimmer pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/70 to-transparent" />
+                        <div className="relative h-1 sm:h-1.5 overflow-hidden bg-gradient-to-r from-[#1e3a8a] via-[#60a5fa] to-[#1e3a8a]">
+                            <div className="animate-shimmer pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/80 to-transparent" />
                         </div>
 
-                        <div className="px-5 pb-6 pt-5 sm:px-8 sm:pb-8 sm:pt-6">
-                            {/* Row: tagline + language switch */}
-                            <div className="mb-5 flex items-center justify-between gap-3">
+                        <div className="px-4 pb-5 pt-4 sm:px-6 sm:pb-7 sm:pt-5 md:px-8 md:pb-8 md:pt-6">
+                            {/* Tagline row */}
+                            <div className="mb-4 sm:mb-5 flex items-center justify-between gap-3">
                                 <div className="flex min-w-0 items-center gap-2">
                                     <div className="flex shrink-0 gap-1">
                                         {[0, 1, 2].map((i) => (
                                             <span
                                                 key={i}
-                                                className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#d4a574]"
+                                                className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#60a5fa]"
                                                 style={{ animationDelay: `${i * 0.3}s` }}
                                             />
                                         ))}
                                     </div>
-                                    <p className="truncate text-xs font-medium text-white/90 sm:text-sm">
+                                    <p className="truncate text-[11px] font-medium text-white/90 sm:text-xs md:text-sm">
                                         منصة عقارية متكاملة
                                     </p>
                                 </div>
-
-                                {/* <button
-                                    type="button"
-                                    onClick={() => navigate("/login")}
-                                    aria-label="Switch to English"
-                                    className="
-                                        flex shrink-0 cursor-pointer select-none items-center gap-1.5
-                                        rounded-full border border-white/30 bg-white/10 px-3 py-1.5 backdrop-blur-md
-                                        text-xs font-semibold text-white shadow-sm
-                                        transition-all duration-300
-                                        hover:border-white/60 hover:bg-white/20 hover:shadow-md
-                                    "
-                                >
-                                    <FaLanguage className="h-4 w-4" />
-                                    <span>EN</span>
-                                    <span className="text-white/70">←</span>
-                                </button> */}
                             </div>
 
                             {/* Title */}
                             <div className="text-center">
-                                <h1 className="text-2xl font-extrabold tracking-wide text-white drop-shadow-lg sm:text-3xl">
+                                <h1 className="text-xl font-extrabold tracking-wide text-white drop-shadow-lg sm:text-2xl md:text-3xl">
                                     بروكر سيتي العقارية
                                 </h1>
                                 <div className="mt-2 flex items-center justify-center gap-2">
-                                    <div className="h-0.5 w-12 bg-gradient-to-l from-[#d4a574] to-transparent sm:w-16" />
-                                    <MdOutlineRealEstateAgent className="text-lg text-white/90" />
-                                    <div className="h-0.5 w-12 bg-gradient-to-r from-[#d4a574] to-transparent sm:w-16" />
+                                    <div className="h-0.5 w-10 bg-gradient-to-l from-[#60a5fa] to-transparent sm:w-14 md:w-16" />
+                                    <MdOutlineRealEstateAgent className="text-base sm:text-lg text-white/90" />
+                                    <div className="h-0.5 w-10 bg-gradient-to-r from-[#60a5fa] to-transparent sm:w-14 md:w-16" />
                                 </div>
                             </div>
 
-                            {/* Owner avatar (replaces the logo) */}
-                            <div className="mt-5 flex flex-col items-center sm:mt-6">
+                            {/* Owner avatar */}
+                            <div className="mt-4 sm:mt-5 md:mt-6 flex flex-col items-center">
                                 <div className="relative">
-                                    <div className="absolute -inset-2 animate-pulse rounded-full bg-[#a47d52]/25 blur-md" />
+                                    <div className="absolute -inset-2 animate-pulse rounded-full bg-[#1e3a8a]/40 blur-md" />
                                     <img
                                         src={avatarUrl || defaultAvatar}
                                         alt={OWNER.subtitle}
                                         onError={(e) => {
-                                            // broken fetched image -> fall back to the bundled avatar
                                             if (avatarUrl) setAvatarUrl(null);
                                             else e.currentTarget.onerror = null;
                                         }}
-                                        className="relative h-24 w-24 rounded-full border-4 border-white/90 bg-white/10 object-cover shadow-xl ring-2 ring-[#a47d52] sm:h-28 sm:w-28"
+                                        className="relative h-20 w-20 sm:h-24 sm:w-24 md:h-28 md:w-28 rounded-full border-4 border-white/90 bg-[#1e3a8a]/20 object-cover shadow-xl ring-2 ring-[#60a5fa]"
                                     />
                                 </div>
 
-                                <div className="mt-3 flex items-center gap-2">
-                                    <IoSparkles className="text-sm text-[#e3c79d]" />
-                                    <span className="text-xs font-semibold tracking-wider text-[#e3c79d] sm:text-sm">
+                                <div className="mt-2.5 sm:mt-3 flex items-center gap-2">
+                                    <IoSparkles className="text-xs sm:text-sm text-[#93c5fd]" />
+                                    <span className="text-[11px] sm:text-xs md:text-sm font-semibold tracking-wider text-[#bfdbfe]">
                                         {OWNER.title}
                                     </span>
-                                    <IoSparkles className="text-sm text-[#e3c79d]" />
+                                    <IoSparkles className="text-xs sm:text-sm text-[#93c5fd]" />
                                 </div>
-                                <p className="mt-1 max-w-full truncate text-center text-base font-bold text-white drop-shadow sm:text-lg">
+                                <p className="mt-1 max-w-full truncate text-center text-sm sm:text-base md:text-lg font-bold text-white drop-shadow px-2">
                                     {OWNER.subtitle}
                                 </p>
                             </div>
@@ -412,12 +399,12 @@ function OwnerLogin() {
                             <form
                                 onSubmit={handleSubmit}
                                 autoComplete="off"
-                                className="mt-5 space-y-4 sm:mt-6"
+                                className="mt-4 sm:mt-5 md:mt-6 space-y-3.5 sm:space-y-4"
                             >
-                                {/* Email (read-only: single owner) */}
+                                {/* Email (read-only) */}
                                 <div>
-                                    <label className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-white/90 sm:text-sm">
-                                        <FaEnvelope className="text-[#e3c79d]" />
+                                    <label className="mb-1.5 flex items-center gap-2 text-[11px] sm:text-xs md:text-sm font-semibold text-white/90">
+                                        <FaEnvelope className="text-[#93c5fd]" />
                                         البريد الإلكتروني
                                     </label>
                                     <div className="relative">
@@ -434,17 +421,26 @@ function OwnerLogin() {
                                         />
                                         <FaLock
                                             size={14}
-                                            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/50"
+                                            className="pointer-events-none absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 text-white/50"
                                         />
                                     </div>
                                 </div>
 
                                 {/* Password */}
                                 <div>
-                                    <label className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-white/90 sm:text-sm">
-                                        <FaShieldAlt className="text-[#e3c79d]" />
-                                        كلمة المرور
+                                    <label className="mb-1.5 flex items-center justify-between gap-2 text-[11px] sm:text-xs md:text-sm font-semibold text-white/90">
+                                        <span className="flex items-center gap-2">
+                                            <FaShieldAlt className="text-[#93c5fd]" />
+                                            كلمة المرور
+                                        </span>
+                                        {isAutoChecking && (
+                                            <span className="inline-flex items-center gap-1 rounded-full border border-[#60a5fa]/40 bg-[#1e3a8a]/30 px-2 py-0.5 text-[9px] font-bold text-[#bfdbfe] sm:text-[10px]">
+                                                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#60a5fa]" />
+                                                جاري التحقق
+                                            </span>
+                                        )}
                                     </label>
+
                                     <div className="relative">
                                         <input
                                             ref={passwordRef}
@@ -458,16 +454,16 @@ function OwnerLogin() {
                                             required
                                             disabled={isLoggingIn}
                                             autoComplete="current-password"
-                                            className={`${inputBase} pl-[4.5rem] disabled:cursor-not-allowed disabled:opacity-60 ${passwordStateClass} ${
+                                            className={`${inputBase} pl-24 sm:pl-[6.5rem] disabled:cursor-not-allowed disabled:opacity-60 ${passwordStateClass} ${
                                                 isFocused ? "shadow-md" : ""
                                             }`}
                                         />
 
-                                        {/* status indicator */}
-                                        <div className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2">
-                                            {isAutoChecking ? (
+                                        {/* ✅ Enhanced status indicator — spinner / dot / checkmark */}
+                                        <div className="pointer-events-none absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 flex items-center">
+                                            {isLoggingIn || isAutoChecking ? (
                                                 <svg
-                                                    className="h-4 w-4 animate-spin text-[#e3c79d]"
+                                                    className="h-4 w-4 animate-spin text-[#93c5fd]"
                                                     xmlns="http://www.w3.org/2000/svg"
                                                     fill="none"
                                                     viewBox="0 0 24 24"
@@ -484,34 +480,69 @@ function OwnerLogin() {
                                             ) : null}
                                         </div>
 
+                                        {/* ✅ Enhanced in-field loading message */}
+                                        {(isLoggingIn || isAutoChecking) && (
+                                            <span className="pointer-events-none absolute left-10 sm:left-12 top-1/2 -translate-y-1/2 text-[10px] sm:text-xs font-bold text-[#bfdbfe] whitespace-nowrap">
+                                                {isAutoChecking ? "جاري التحقق..." : "جاري الدخول..."}
+                                            </span>
+                                        )}
+
+                                        {/* Eye toggle */}
                                         <button
                                             type="button"
                                             onClick={() => setShowPassword((p) => !p)}
                                             disabled={isLoggingIn}
                                             aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
-                                            className="absolute left-9 top-1/2 -translate-y-1/2 cursor-pointer rounded-xl p-2 text-white/60 transition-all duration-300 hover:bg-white/10 hover:text-white"
+                                            className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 cursor-pointer rounded-xl p-2 text-white/60 transition-all duration-300 hover:bg-white/10 hover:text-white disabled:opacity-40"
+                                            style={{ display: isBusy ? "none" : undefined }}
                                         >
-                                            {showPassword ? <FaEyeSlash size={16} /> : <FaEye size={16} />}
+                                            {showPassword ? <FaEyeSlash size={15} /> : <FaEye size={15} />}
                                         </button>
                                     </div>
+
+                                    {/* ✅ Enhanced password hint — reflects loading state */}
+                                    <p
+                                        className={`mt-1.5 text-[10px] sm:text-[11px] leading-relaxed transition-colors duration-300 ${
+                                            isAutoChecking
+                                                ? "text-[#93c5fd] font-semibold"
+                                                : passwordOk
+                                                ? "text-emerald-300"
+                                                : form.password.length > 0
+                                                ? "text-amber-200"
+                                                : "text-white/55"
+                                        }`}
+                                    >
+                                        {isAutoChecking
+                                            ? "⏳ جاري التحقق من كلمة المرور..."
+                                            : isLoggingIn
+                                            ? "⏳ جاري تسجيل الدخول..."
+                                            : passwordOk
+                                            ? "✅ كلمة المرور جاهزة — سيتم تسجيل الدخول تلقائياً..."
+                                            : form.password.length > 0
+                                            ? "⚠️ كلمة المرور قصيرة جداً (الحد الأدنى 4 أحرف)"
+                                            : "أدخل كلمة المرور — سيتم الدخول تلقائياً عند اكتمالها"}
+                                    </p>
                                 </div>
 
-                                {/* Submit */}
-                                {/* <button
+                                {/* Submit button */}
+                                <button
                                     type="submit"
-                                    disabled={isLoggingIn || !passwordOk}
+                                    disabled={isLoggingIn || isAutoChecking}
                                     className="
-                                        mt-1 flex w-full cursor-pointer items-center justify-center gap-2
-                                        rounded-2xl bg-white
-                                        
-                                        py-3 text-sm font-extrabold text-[#a47d52] shadow-lg shadow-black/25
-                                        transition-all duration-300
-                                        hover:from-[#b88d63] hover:to-[#a47d52] hover:shadow-xl
-                                        active:scale-[0.98]
-                                        disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none
+                                        w-full flex cursor-pointer items-center justify-center gap-2
+                                        rounded-xl sm:rounded-2xl
+                                        bg-[#1e3a8a] py-3 text-sm font-extrabold text-white
+                                        shadow-lg shadow-[#1e3a8a]/40 transition-all duration-300
+                                        hover:bg-[#172554] active:scale-[0.98]
+                                        disabled:cursor-not-allowed disabled:opacity-60
                                         sm:text-base
+                                        relative overflow-hidden
                                     "
                                 >
+                                    {/* Shimmer when busy */}
+                                    {(isLoggingIn || isAutoChecking) && (
+                                        <span className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-shimmer" />
+                                    )}
                                     {isLoggingIn ? (
                                         <>
                                             <svg className="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -520,51 +551,52 @@ function OwnerLogin() {
                                             </svg>
                                             جاري تسجيل الدخول...
                                         </>
+                                    ) : isAutoChecking ? (
+                                        <>
+                                            <svg className="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                                            </svg>
+                                            جاري التحقق...
+                                        </>
                                     ) : (
                                         <>
                                             <FaHome size={14} />
                                             تسجيل الدخول
                                         </>
                                     )}
-                                </button> */}
+                                </button>
                             </form>
 
                             {/* Message */}
                             {msg && (
                                 <div
                                     role="status"
-                                    className={`animate-slide-down mt-4 flex items-center justify-center rounded-2xl border px-4 py-3 text-center backdrop-blur-md ${
+                                    className={`animate-slide-down mt-3 sm:mt-4 flex items-center justify-center rounded-xl sm:rounded-2xl border px-3 sm:px-4 py-2.5 sm:py-3 text-center backdrop-blur-md ${
                                         msg.includes("✅")
                                             ? "border-emerald-300/50 bg-emerald-500/15 text-emerald-100"
                                             : "border-amber-300/50 bg-amber-500/15 text-amber-100"
                                     }`}
                                 >
-                                    <p className="text-xs font-medium sm:text-sm">{msg}</p>
+                                    <p className="text-[11px] sm:text-xs md:text-sm font-medium">{msg}</p>
                                 </div>
                             )}
 
                             {/* Footer link */}
-                            <p className="mt-5 text-center text-[11px] leading-relaxed text-white/70 sm:text-xs">
-                                بوابة مخصصة لمالك العقار {" "}
-                                {/* <button
-                                    type="button"
-                                    onClick={() => navigate("/login")}
-                                    className="cursor-pointer font-semibold text-white/90 underline underline-offset-4 hover:text-white"
-                                >
-                                    صفحة الدخول العامة
-                                </button> */}
+                            <p className="mt-4 sm:mt-5 text-center text-[10px] sm:text-[11px] md:text-xs leading-relaxed text-white/70">
+                                بوابة مخصصة لمالك العقار
                             </p>
                         </div>
 
                         {/* Bottom shimmer bar */}
-                        <div className="relative h-1.5 overflow-hidden bg-gradient-to-r from-[#8a6a44] via-[#f1dcc0] to-[#a47d52]">
-                            <div className="animate-shimmer pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/70 to-transparent" />
+                        <div className="relative h-1 sm:h-1.5 overflow-hidden bg-gradient-to-r from-[#1e3a8a] via-[#60a5fa] to-[#1e3a8a]">
+                            <div className="animate-shimmer pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/80 to-transparent" />
                         </div>
                     </section>
                 </div>
             </main>
 
-            {/* Footer (in normal flow so it never overlaps the card) */}
+            {/* Footer */}
             <footer className="relative z-10 flex flex-col items-center gap-1.5 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2">
                 <p className="text-[10px] tracking-wider text-white/80 drop-shadow sm:text-xs">
                     © {new Date().getFullYear()} بروكر سيتي العقارية
@@ -587,6 +619,10 @@ function OwnerLogin() {
                     0%, 100% { opacity: 0.3; transform: scale(1); }
                     50% { opacity: 0.6; transform: scale(1.1); }
                 }
+                @keyframes pulse-soft {
+                    0%, 100% { opacity: 1; }
+                    50% { opacity: 0.75; }
+                }
                 @keyframes shimmer {
                     0% { transform: translateX(-100%); }
                     100% { transform: translateX(100%); }
@@ -600,7 +636,8 @@ function OwnerLogin() {
                     to   { opacity: 1; transform: translateY(0); }
                 }
                 .animate-pulse-slow { animation: pulse-slow 4s ease-in-out infinite; }
-                .animate-shimmer { animation: shimmer 3s ease-in-out infinite; }
+                .animate-pulse-soft { animation: pulse-soft 1.2s ease-in-out infinite; }
+                .animate-shimmer { animation: shimmer 2s ease-in-out infinite; }
                 .animate-scale-in { animation: scale-in 0.6s ease-out; }
                 .animate-slide-down { animation: slide-down 0.4s ease-out; }
             `}</style>
@@ -610,11 +647,9 @@ function OwnerLogin() {
 
 export default OwnerLogin;
 
-
 // import { useState, useRef, useEffect, useMemo } from "react";
 // import { useNavigate } from "react-router-dom";
 // import { saveTokens } from "../../utils/auth";
-// import logo from "../../assets/images/white-logo.png";
 // import defaultAvatar from "../../assets/images/khaligi_avatar.png";
 // import background from "../../assets/images/background1.jpeg";
 // import {
@@ -626,7 +661,7 @@ export default OwnerLogin;
 //     FaLock,
 // } from "react-icons/fa";
 // import { FaLanguage } from "react-icons/fa6";
-// import { IoSparkles, IoBusiness, IoPeople } from "react-icons/io5";
+// import { IoSparkles } from "react-icons/io5";
 // import { MdOutlineRealEstateAgent } from "react-icons/md";
 
 // import { usePermissions } from "../../pages/context/PermissionsContext";
@@ -636,15 +671,11 @@ export default OwnerLogin;
 // ============================================================ */
 // const OWNER = {
 //     title: "مالك عقار",
-//     // subtitle: "أحمد صالح ربيع ال بريك",
-//     subtitle: "سلطان فاضل مهدي صالح العبيدلي",
-//     // email: "ahmed@example.com",
-//     email: "sultan@example.com",
+//     subtitle: "أحمد صالح ربيع ال بريك",
+//     email: "ahmed@example.com",
 // };
 
-
 // const MIN_PASSWORD_LENGTH = 4;
-// // Auto-login fires this long after the user stops typing a valid-length password
 // const AUTO_LOGIN_DELAY = 800;
 // const AVATAR_CACHE_KEY = "owner_avatar";
 
@@ -655,15 +686,15 @@ export default OwnerLogin;
 
 //     const [form, setForm] = useState({ email: OWNER.email, password: "" });
 //     const [msg, setMsg] = useState("");
-//     const [isLoggingIn, setIsLoggingIn] = useState(false); // locks the UI (manual submit / success)
-//     const [isAutoChecking, setIsAutoChecking] = useState(false); // silent auto-login in flight
+//     const [isLoggingIn, setIsLoggingIn] = useState(false);
+//     const [isAutoChecking, setIsAutoChecking] = useState(false);
 //     const [isFocused, setIsFocused] = useState(false);
 //     const [showPassword, setShowPassword] = useState(false);
 //     const [avatarUrl, setAvatarUrl] = useState(null);
 
 //     const passwordRef = useRef(null);
 //     const isLoggingInRef = useRef(false);
-//     const lastTriedRef = useRef(""); // last password already sent to the server
+//     const lastTriedRef = useRef("");
 //     const latestPasswordRef = useRef("");
 //     const autoTimerRef = useRef(null);
 //     const attemptLoginRef = useRef(null);
@@ -685,8 +716,7 @@ export default OwnerLogin;
 //     };
 
 //     /* --------------------------------------------------------
-//        Owner avatar: cached copy first, then refresh from /api/me/
-//        when a token exists. Falls back to the icon avatar.
+//        Owner avatar
 //     -------------------------------------------------------- */
 //     useEffect(() => {
 //         try {
@@ -719,7 +749,7 @@ export default OwnerLogin;
 //     }, [BASE]);
 
 //     /* --------------------------------------------------------
-//        Login (manual submit and silent auto-login share this)
+//        Login
 //     -------------------------------------------------------- */
 //     const attemptLogin = async (password, silent = false) => {
 //         if (isLoggingInRef.current) return;
@@ -739,7 +769,6 @@ export default OwnerLogin;
 //         isLoggingInRef.current = true;
 //         lastTriedRef.current = password;
 //         setMsg("");
-//         // Silent attempts must NOT disable the input, otherwise typing is interrupted
 //         if (silent) setIsAutoChecking(true);
 //         else setIsLoggingIn(true);
 
@@ -749,7 +778,6 @@ export default OwnerLogin;
 //             setIsAutoChecking(false);
 //         };
 
-//         // If the user kept typing during a failed silent attempt, re-check the newer value
 //         const rescheduleIfChanged = () => {
 //             const latest = latestPasswordRef.current;
 //             if (
@@ -794,7 +822,6 @@ export default OwnerLogin;
 //                     cacheAvatar(resolveImage(data.user.image));
 //                 }
 
-//                 // Lock the UI while redirecting (keeps isLoggingInRef = true)
 //                 setIsAutoChecking(false);
 //                 setIsLoggingIn(true);
 
@@ -829,12 +856,10 @@ export default OwnerLogin;
 //             }
 //         }
 //     };
-//     // Always point to the freshest closure so timers never use stale state
 //     attemptLoginRef.current = attemptLogin;
 
 //     /* --------------------------------------------------------
-//        Auto-login: when the user pauses typing a valid-length
-//        password, try it automatically (silently on failure).
+//        Auto-login
 //     -------------------------------------------------------- */
 //     useEffect(() => {
 //         latestPasswordRef.current = form.password;
@@ -869,12 +894,11 @@ export default OwnerLogin;
 //        Styles / data
 //     -------------------------------------------------------- */
 //     const inputBase =
-//         "w-full rounded-2xl border border-white/25 border-b-2 border-b-[#a47d52] bg-white/10 backdrop-blur-md " +
+//         "w-full rounded-xl sm:rounded-2xl border border-white/25 border-b-2 border-b-[#a47d52] bg-white/10 backdrop-blur-md " +
 //         "px-4 py-3 text-sm sm:text-base text-right text-white placeholder:text-white/45 " +
 //         "outline-none transition-all duration-300 " +
-//         "focus:ring-4 focus:ring-white/25 focus:border-white/60 hover:border-white/50";
+//         "focus:ring-4 focus:ring-[#1e3a8a]/40 focus:border-white/60 hover:border-white/50";
 
-//     // useMemo so particles don't jump around on every keystroke
 //     const particles = useMemo(
 //         () =>
 //             Array.from({ length: 14 }, (_, i) => ({
@@ -890,7 +914,12 @@ export default OwnerLogin;
 //     );
 
 //     const passwordOk = form.password.length >= MIN_PASSWORD_LENGTH;
-//     const passwordStateClass = passwordOk
+//     const isBusy = isLoggingIn || isAutoChecking;
+
+//     // ✅ Enhanced password state colors
+//     const passwordStateClass = isAutoChecking
+//         ? "!border-[#60a5fa] !border-b-[#1e3a8a] bg-[#1e3a8a]/25 shadow-[0_0_0_4px_rgba(30,58,138,0.15)] animate-pulse-soft"
+//         : passwordOk
 //         ? "!border-emerald-300/60 !border-b-emerald-300/80 bg-emerald-500/10"
 //         : form.password.length > 0
 //         ? "!border-amber-300/60 !border-b-amber-300/80 bg-amber-500/10"
@@ -902,14 +931,23 @@ export default OwnerLogin;
 //     return (
 //         <div
 //             dir="rtl"
-//             className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-slate-800"
+//             className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#0b1220]"
 //         >
-//             {/* Background image + lighter overlay */}
+//             {/* Background image */}
 //             <div
 //                 className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat"
 //                 style={{ backgroundImage: `url(${background})` }}
 //             />
-//             <div className="absolute inset-0 z-0 bg-gradient-to-br from-black/65 via-black/30 to-black/65" />
+
+//             {/* ✅ Enhanced blue-tinted overlay — matches #1e3a8a primary theme */}
+//             <div className="absolute inset-0 z-0 bg-gradient-to-br from-[#0b1220]/90 via-[#1e3a8a]/45 to-[#0b1220]/90" />
+
+//             {/* Soft radial blue glow */}
+//             <div className="pointer-events-none absolute inset-0 z-0">
+//                 <div className="absolute -top-32 -right-32 h-96 w-96 rounded-full bg-[#1e3a8a]/40 blur-3xl" />
+//                 <div className="absolute -bottom-40 -left-40 h-[28rem] w-[28rem] rounded-full bg-[#172554]/50 blur-3xl" />
+//                 <div className="absolute top-1/2 left-1/2 h-64 w-64 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#3b82f6]/15 blur-3xl" />
+//             </div>
 
 //             {/* Floating particles */}
 //             <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
@@ -929,95 +967,79 @@ export default OwnerLogin;
 //                 ))}
 //             </div>
 
-//             {/* Main content: scrolls naturally on small / short screens */}
-//             <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-6 sm:px-6 sm:py-10 lg:px-10">
-//                 <div className="flex w-full max-w-6xl flex-col items-center justify-center gap-8 lg:flex-row lg:gap-14 xl:gap-20">
+//             {/* Main content */}
+//             <main className="relative z-10 flex flex-1 items-center justify-center px-3 py-5 sm:px-5 sm:py-8 md:px-8 md:py-10 lg:px-10">
+//                 <div className="flex w-full flex-col items-center justify-center">
 //                     {/* ---------- LOGIN CARD ---------- */}
 //                     <section
 //                         className="
-//                             animate-scale-in relative w-full max-w-[26rem] sm:max-w-md lg:order-1 lg:max-w-lg
-//                             overflow-hidden rounded-3xl
-//                             border border-white/30 bg-transparent backdrop-blur-2xl backdrop-saturate-150
-//                             shadow-[0_30px_80px_rgba(0,0,0,0.4)]
+//                             animate-scale-in relative mx-auto w-full
+//                             max-w-[24rem] sm:max-w-[26rem] md:max-w-md lg:max-w-lg
+//                             overflow-hidden rounded-2xl sm:rounded-3xl
+//                             border border-white/25 bg-white/[0.06] backdrop-blur-2xl backdrop-saturate-150
+//                             shadow-[0_30px_80px_rgba(0,0,0,0.5)]
+//                             ring-1 ring-[#1e3a8a]/30
 //                         "
 //                     >
 //                         {/* Top shimmer bar */}
-//                         <div className="relative h-1.5 overflow-hidden bg-gradient-to-r from-[#a47d52] via-[#f1dcc0] to-[#8a6a44]">
-//                             <div className="animate-shimmer pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/70 to-transparent" />
+//                         <div className="relative h-1 sm:h-1.5 overflow-hidden bg-gradient-to-r from-[#1e3a8a] via-[#60a5fa] to-[#1e3a8a]">
+//                             <div className="animate-shimmer pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/80 to-transparent" />
 //                         </div>
 
-//                         <div className="px-5 pb-6 pt-5 sm:px-8 sm:pb-8 sm:pt-6">
-//                             {/* Row: tagline + language switch */}
-//                             <div className="mb-5 flex items-center justify-between gap-3">
+//                         <div className="px-4 pb-5 pt-4 sm:px-6 sm:pb-7 sm:pt-5 md:px-8 md:pb-8 md:pt-6">
+//                             {/* Tagline row */}
+//                             <div className="mb-4 sm:mb-5 flex items-center justify-between gap-3">
 //                                 <div className="flex min-w-0 items-center gap-2">
 //                                     <div className="flex shrink-0 gap-1">
 //                                         {[0, 1, 2].map((i) => (
 //                                             <span
 //                                                 key={i}
-//                                                 className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#d4a574]"
+//                                                 className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#60a5fa]"
 //                                                 style={{ animationDelay: `${i * 0.3}s` }}
 //                                             />
 //                                         ))}
 //                                     </div>
-//                                     <p className="truncate text-xs font-medium text-white/90 sm:text-sm">
+//                                     <p className="truncate text-[11px] font-medium text-white/90 sm:text-xs md:text-sm">
 //                                         منصة عقارية متكاملة
 //                                     </p>
 //                                 </div>
-
-//                                 <button
-//                                     type="button"
-//                                     onClick={() => navigate("/login")}
-//                                     aria-label="Switch to English"
-//                                     className="
-//                                         flex shrink-0 cursor-pointer select-none items-center gap-1.5
-//                                         rounded-full border border-white/30 bg-white/10 px-3 py-1.5 backdrop-blur-md
-//                                         text-xs font-semibold text-white shadow-sm
-//                                         transition-all duration-300
-//                                         hover:border-white/60 hover:bg-white/20 hover:shadow-md
-//                                     "
-//                                 >
-//                                     <FaLanguage className="h-4 w-4" />
-//                                     <span>EN</span>
-//                                     <span className="text-white/70">←</span>
-//                                 </button>
 //                             </div>
 
 //                             {/* Title */}
 //                             <div className="text-center">
-//                                 <h1 className="text-2xl font-extrabold tracking-wide text-white drop-shadow-lg sm:text-3xl">
+//                                 <h1 className="text-xl font-extrabold tracking-wide text-white drop-shadow-lg sm:text-2xl md:text-3xl">
 //                                     بروكر سيتي العقارية
 //                                 </h1>
 //                                 <div className="mt-2 flex items-center justify-center gap-2">
-//                                     <div className="h-0.5 w-12 bg-gradient-to-l from-[#d4a574] to-transparent sm:w-16" />
-//                                     <MdOutlineRealEstateAgent className="text-lg text-white/90" />
-//                                     <div className="h-0.5 w-12 bg-gradient-to-r from-[#d4a574] to-transparent sm:w-16" />
+//                                     <div className="h-0.5 w-10 bg-gradient-to-l from-[#60a5fa] to-transparent sm:w-14 md:w-16" />
+//                                     <MdOutlineRealEstateAgent className="text-base sm:text-lg text-white/90" />
+//                                     <div className="h-0.5 w-10 bg-gradient-to-r from-[#60a5fa] to-transparent sm:w-14 md:w-16" />
 //                                 </div>
 //                             </div>
 
-//                             {/* Owner avatar (replaces the logo) */}
-//                             <div className="mt-5 flex flex-col items-center sm:mt-6">
+//                             {/* Owner avatar */}
+//                             <div className="mt-4 sm:mt-5 md:mt-6 flex flex-col items-center">
 //                                 <div className="relative">
-//                                     <div className="absolute -inset-2 animate-pulse rounded-full bg-[#a47d52]/25 blur-md" />
+//                                     <div className="absolute -inset-2 animate-pulse rounded-full bg-[#1e3a8a]/40 blur-md" />
 //                                     <img
 //                                         src={avatarUrl || defaultAvatar}
 //                                         alt={OWNER.subtitle}
 //                                         onError={(e) => {
-//                                             // broken fetched image -> fall back to the bundled avatar
 //                                             if (avatarUrl) setAvatarUrl(null);
 //                                             else e.currentTarget.onerror = null;
 //                                         }}
-//                                         className="relative h-24 w-24 rounded-full border-4 border-white/90 bg-white/10 object-cover shadow-xl ring-2 ring-[#a47d52] sm:h-28 sm:w-28"
+//                                         className="relative h-20 w-20 sm:h-24 sm:w-24 md:h-28 md:w-28 rounded-full border-4 border-white/90 bg-[#1e3a8a]/20 object-cover shadow-xl ring-2 ring-[#60a5fa]"
 //                                     />
 //                                 </div>
 
-//                                 <div className="mt-3 flex items-center gap-2">
-//                                     <IoSparkles className="text-sm text-[#e3c79d]" />
-//                                     <span className="text-xs font-semibold tracking-wider text-[#e3c79d] sm:text-sm">
+//                                 <div className="mt-2.5 sm:mt-3 flex items-center gap-2">
+//                                     <IoSparkles className="text-xs sm:text-sm text-[#93c5fd]" />
+//                                     <span className="text-[11px] sm:text-xs md:text-sm font-semibold tracking-wider text-[#bfdbfe]">
 //                                         {OWNER.title}
 //                                     </span>
-//                                     <IoSparkles className="text-sm text-[#e3c79d]" />
+//                                     <IoSparkles className="text-xs sm:text-sm text-[#93c5fd]" />
 //                                 </div>
-//                                 <p className="mt-1 max-w-full truncate text-center text-base font-bold text-white drop-shadow sm:text-lg">
+//                                 <p className="mt-1 max-w-full truncate text-center text-sm sm:text-base md:text-lg font-bold text-white drop-shadow px-2">
 //                                     {OWNER.subtitle}
 //                                 </p>
 //                             </div>
@@ -1026,12 +1048,12 @@ export default OwnerLogin;
 //                             <form
 //                                 onSubmit={handleSubmit}
 //                                 autoComplete="off"
-//                                 className="mt-5 space-y-4 sm:mt-6"
+//                                 className="mt-4 sm:mt-5 md:mt-6 space-y-3.5 sm:space-y-4"
 //                             >
-//                                 {/* Email (read-only: single owner) */}
+//                                 {/* Email (read-only) */}
 //                                 <div>
-//                                     <label className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-white/90 sm:text-sm">
-//                                         <FaEnvelope className="text-[#e3c79d]" />
+//                                     <label className="mb-1.5 flex items-center gap-2 text-[11px] sm:text-xs md:text-sm font-semibold text-white/90">
+//                                         <FaEnvelope className="text-[#93c5fd]" />
 //                                         البريد الإلكتروني
 //                                     </label>
 //                                     <div className="relative">
@@ -1048,17 +1070,26 @@ export default OwnerLogin;
 //                                         />
 //                                         <FaLock
 //                                             size={14}
-//                                             className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/50"
+//                                             className="pointer-events-none absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 text-white/50"
 //                                         />
 //                                     </div>
 //                                 </div>
 
 //                                 {/* Password */}
 //                                 <div>
-//                                     <label className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-white/90 sm:text-sm">
-//                                         <FaShieldAlt className="text-[#e3c79d]" />
-//                                         كلمة المرور
+//                                     <label className="mb-1.5 flex items-center justify-between gap-2 text-[11px] sm:text-xs md:text-sm font-semibold text-white/90">
+//                                         <span className="flex items-center gap-2">
+//                                             <FaShieldAlt className="text-[#93c5fd]" />
+//                                             كلمة المرور
+//                                         </span>
+//                                         {isAutoChecking && (
+//                                             <span className="inline-flex items-center gap-1 rounded-full border border-[#60a5fa]/40 bg-[#1e3a8a]/30 px-2 py-0.5 text-[9px] font-bold text-[#bfdbfe] sm:text-[10px]">
+//                                                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#60a5fa]" />
+//                                                 جاري التحقق
+//                                             </span>
+//                                         )}
 //                                     </label>
+
 //                                     <div className="relative">
 //                                         <input
 //                                             ref={passwordRef}
@@ -1072,16 +1103,16 @@ export default OwnerLogin;
 //                                             required
 //                                             disabled={isLoggingIn}
 //                                             autoComplete="current-password"
-//                                             className={`${inputBase} pl-[4.5rem] disabled:cursor-not-allowed disabled:opacity-60 ${passwordStateClass} ${
+//                                             className={`${inputBase} pl-24 sm:pl-[6.5rem] disabled:cursor-not-allowed disabled:opacity-60 ${passwordStateClass} ${
 //                                                 isFocused ? "shadow-md" : ""
 //                                             }`}
 //                                         />
 
-//                                         {/* status indicator */}
-//                                         <div className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2">
-//                                             {isAutoChecking ? (
+//                                         {/* ✅ Enhanced status indicator — spinner / dot / checkmark */}
+//                                         <div className="pointer-events-none absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 flex items-center">
+//                                             {isLoggingIn || isAutoChecking ? (
 //                                                 <svg
-//                                                     className="h-4 w-4 animate-spin text-[#e3c79d]"
+//                                                     className="h-4 w-4 animate-spin text-[#93c5fd]"
 //                                                     xmlns="http://www.w3.org/2000/svg"
 //                                                     fill="none"
 //                                                     viewBox="0 0 24 24"
@@ -1098,33 +1129,69 @@ export default OwnerLogin;
 //                                             ) : null}
 //                                         </div>
 
+//                                         {/* ✅ Enhanced in-field loading message */}
+//                                         {(isLoggingIn || isAutoChecking) && (
+//                                             <span className="pointer-events-none absolute left-10 sm:left-12 top-1/2 -translate-y-1/2 text-[10px] sm:text-xs font-bold text-[#bfdbfe] whitespace-nowrap">
+//                                                 {isAutoChecking ? "جاري التحقق..." : "جاري الدخول..."}
+//                                             </span>
+//                                         )}
+
+//                                         {/* Eye toggle */}
 //                                         <button
 //                                             type="button"
 //                                             onClick={() => setShowPassword((p) => !p)}
 //                                             disabled={isLoggingIn}
 //                                             aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
-//                                             className="absolute left-9 top-1/2 -translate-y-1/2 cursor-pointer rounded-xl p-2 text-white/60 transition-all duration-300 hover:bg-white/10 hover:text-white"
+//                                             className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 cursor-pointer rounded-xl p-2 text-white/60 transition-all duration-300 hover:bg-white/10 hover:text-white disabled:opacity-40"
+//                                             style={{ display: isBusy ? "none" : undefined }}
 //                                         >
-//                                             {showPassword ? <FaEyeSlash size={16} /> : <FaEye size={16} />}
+//                                             {showPassword ? <FaEyeSlash size={15} /> : <FaEye size={15} />}
 //                                         </button>
 //                                     </div>
+
+//                                     {/* ✅ Enhanced password hint — reflects loading state */}
+//                                     <p
+//                                         className={`mt-1.5 text-[10px] sm:text-[11px] leading-relaxed transition-colors duration-300 ${
+//                                             isAutoChecking
+//                                                 ? "text-[#93c5fd] font-semibold"
+//                                                 : passwordOk
+//                                                 ? "text-emerald-300"
+//                                                 : form.password.length > 0
+//                                                 ? "text-amber-200"
+//                                                 : "text-white/55"
+//                                         }`}
+//                                     >
+//                                         {isAutoChecking
+//                                             ? "⏳ جاري التحقق من كلمة المرور..."
+//                                             : isLoggingIn
+//                                             ? "⏳ جاري تسجيل الدخول..."
+//                                             : passwordOk
+//                                             ? "✅ كلمة المرور جاهزة — سيتم تسجيل الدخول تلقائياً..."
+//                                             : form.password.length > 0
+//                                             ? "⚠️ كلمة المرور قصيرة جداً (الحد الأدنى 4 أحرف)"
+//                                             : "أدخل كلمة المرور — سيتم الدخول تلقائياً عند اكتمالها"}
+//                                     </p>
 //                                 </div>
 
-//                                 {/* Submit */}
+//                                 {/* Submit button */}
 //                                 <button
 //                                     type="submit"
-//                                     disabled={isLoggingIn || !passwordOk}
+//                                     disabled={isLoggingIn || isAutoChecking}
 //                                     className="
-//                                         mt-1 flex w-full cursor-pointer items-center justify-center gap-2
-//                                         rounded-2xl bg-gradient-to-r from-white to-white
-//                                         py-3 text-sm font-extrabold text-[#1e3a8a] shadow-lg shadow-black/25
-//                                         transition-all duration-300
-//                                         hover:from-[#b88d63] hover:to-[#a47d52] hover:shadow-xl
-//                                         active:scale-[0.98]
-//                                         disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none
+//                                         w-full flex cursor-pointer items-center justify-center gap-2
+//                                         rounded-xl sm:rounded-2xl
+//                                         bg-[#1e3a8a] py-3 text-sm font-extrabold text-white
+//                                         shadow-lg shadow-[#1e3a8a]/40 transition-all duration-300
+//                                         hover:bg-[#172554] active:scale-[0.98]
+//                                         disabled:cursor-not-allowed disabled:opacity-60
 //                                         sm:text-base
+//                                         relative overflow-hidden
 //                                     "
 //                                 >
+//                                     {/* Shimmer when busy */}
+//                                     {(isLoggingIn || isAutoChecking) && (
+//                                         <span className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-shimmer" />
+//                                     )}
 //                                     {isLoggingIn ? (
 //                                         <>
 //                                             <svg className="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -1132,6 +1199,14 @@ export default OwnerLogin;
 //                                                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
 //                                             </svg>
 //                                             جاري تسجيل الدخول...
+//                                         </>
+//                                     ) : isAutoChecking ? (
+//                                         <>
+//                                             <svg className="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+//                                                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+//                                                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+//                                             </svg>
+//                                             جاري التحقق...
 //                                         </>
 //                                     ) : (
 //                                         <>
@@ -1146,81 +1221,31 @@ export default OwnerLogin;
 //                             {msg && (
 //                                 <div
 //                                     role="status"
-//                                     className={`animate-slide-down mt-4 flex items-center justify-center rounded-2xl border px-4 py-3 text-center backdrop-blur-md ${
+//                                     className={`animate-slide-down mt-3 sm:mt-4 flex items-center justify-center rounded-xl sm:rounded-2xl border px-3 sm:px-4 py-2.5 sm:py-3 text-center backdrop-blur-md ${
 //                                         msg.includes("✅")
 //                                             ? "border-emerald-300/50 bg-emerald-500/15 text-emerald-100"
 //                                             : "border-amber-300/50 bg-amber-500/15 text-amber-100"
 //                                     }`}
 //                                 >
-//                                     <p className="text-xs font-medium sm:text-sm">{msg}</p>
+//                                     <p className="text-[11px] sm:text-xs md:text-sm font-medium">{msg}</p>
 //                                 </div>
 //                             )}
 
 //                             {/* Footer link */}
-//                             <p className="mt-5 text-center text-[11px] leading-relaxed text-white/70 sm:text-xs">
-//                                 بوابة مخصصة لمالك العقار — للدخول كموظف استخدم{" "}
-//                                 <button
-//                                     type="button"
-//                                     onClick={() => navigate("/login")}
-//                                     className="cursor-pointer font-semibold text-white/90 underline underline-offset-4 hover:text-white"
-//                                 >
-//                                     صفحة الدخول العامة
-//                                 </button>
+//                             <p className="mt-4 sm:mt-5 text-center text-[10px] sm:text-[11px] md:text-xs leading-relaxed text-white/70">
+//                                 بوابة مخصصة لمالك العقار
 //                             </p>
 //                         </div>
 
 //                         {/* Bottom shimmer bar */}
-//                         <div className="relative h-1.5 overflow-hidden bg-gradient-to-r from-[#8a6a44] via-[#f1dcc0] to-[#a47d52]">
-//                             <div className="animate-shimmer pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/70 to-transparent" />
+//                         <div className="relative h-1 sm:h-1.5 overflow-hidden bg-gradient-to-r from-[#1e3a8a] via-[#60a5fa] to-[#1e3a8a]">
+//                             <div className="animate-shimmer pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/80 to-transparent" />
 //                         </div>
 //                     </section>
-
-//                     {/* ---------- HERO (desktop only) ---------- */}
-//                     <aside
-//                         className="hidden flex-shrink-0 flex-col items-center justify-center px-6 text-white lg:order-2 lg:flex xl:px-10"
-//                         style={{ animation: "fadeInUp 0.8s ease-out both", animationDelay: "50ms" }}
-//                     >
-//                         <div className="relative">
-//                             <div className="pointer-events-none absolute -inset-6 animate-pulse-slow rounded-full bg-white/10 blur-3xl" />
-//                             <img
-//                                 src={logo}
-//                                 alt="بروكر سيتي"
-//                                 className="relative mb-6 h-auto w-32 rounded-2xl drop-shadow-2xl transition-transform duration-500 hover:scale-105 xl:mb-8 xl:w-40 2xl:w-48"
-//                             />
-//                         </div>
-
-//                         <h2 className="mb-3 text-center text-3xl font-extrabold tracking-wide drop-shadow-lg xl:text-4xl 2xl:text-5xl">
-//                             بوابة المالك
-//                         </h2>
-//                         <div className="mb-4 h-0.5 w-24 bg-gradient-to-r from-[#d4a574] via-white to-[#d4a574] xl:mb-5" />
-//                         <p className="max-w-md text-center text-base leading-relaxed text-white/95 drop-shadow xl:text-lg">
-//                             مرحباً بك في بوابة مالك العقار — تابع وحداتك وعقودك بسهولة
-//                         </p>
-
-//                         <div className="mt-8 grid w-full max-w-md grid-cols-3 gap-4 xl:mt-10 xl:max-w-lg xl:gap-6">
-//                             {[
-//                                 { Icon: IoBusiness, label: "عقاراتي" },
-//                                 { Icon: IoPeople, label: "المستأجرون" },
-//                                 { Icon: FaHome, label: "عقودي" },
-//                             ].map(({ Icon, label }, i) => (
-//                                 <div
-//                                     key={label}
-//                                     style={{
-//                                         animation: "fadeInUp 0.6s ease-out both",
-//                                         animationDelay: `${300 + i * 120}ms`,
-//                                     }}
-//                                     className="group cursor-default rounded-2xl border border-white/40 border-b-4 border-b-[#d4a574] bg-white/20 p-5 text-center backdrop-blur-md transition-all duration-500 hover:-translate-y-1.5 hover:bg-white/30 hover:shadow-[0_15px_40px_-10px_rgba(0,0,0,0.4)] xl:p-6"
-//                                 >
-//                                     <Icon className="mx-auto mb-2 text-2xl text-white transition-transform duration-300 group-hover:scale-110 xl:text-3xl" />
-//                                     <span className="text-xs font-semibold text-white xl:text-sm">{label}</span>
-//                                 </div>
-//                             ))}
-//                         </div>
-//                     </aside>
 //                 </div>
 //             </main>
 
-//             {/* Footer (in normal flow so it never overlaps the card) */}
+//             {/* Footer */}
 //             <footer className="relative z-10 flex flex-col items-center gap-1.5 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2">
 //                 <p className="text-[10px] tracking-wider text-white/80 drop-shadow sm:text-xs">
 //                     © {new Date().getFullYear()} بروكر سيتي العقارية
@@ -1243,6 +1268,10 @@ export default OwnerLogin;
 //                     0%, 100% { opacity: 0.3; transform: scale(1); }
 //                     50% { opacity: 0.6; transform: scale(1.1); }
 //                 }
+//                 @keyframes pulse-soft {
+//                     0%, 100% { opacity: 1; }
+//                     50% { opacity: 0.75; }
+//                 }
 //                 @keyframes shimmer {
 //                     0% { transform: translateX(-100%); }
 //                     100% { transform: translateX(100%); }
@@ -1256,7 +1285,8 @@ export default OwnerLogin;
 //                     to   { opacity: 1; transform: translateY(0); }
 //                 }
 //                 .animate-pulse-slow { animation: pulse-slow 4s ease-in-out infinite; }
-//                 .animate-shimmer { animation: shimmer 3s ease-in-out infinite; }
+//                 .animate-pulse-soft { animation: pulse-soft 1.2s ease-in-out infinite; }
+//                 .animate-shimmer { animation: shimmer 2s ease-in-out infinite; }
 //                 .animate-scale-in { animation: scale-in 0.6s ease-out; }
 //                 .animate-slide-down { animation: slide-down 0.4s ease-out; }
 //             `}</style>
@@ -1265,3 +1295,4 @@ export default OwnerLogin;
 // }
 
 // export default OwnerLogin;
+

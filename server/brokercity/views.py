@@ -8024,9 +8024,234 @@ def delete_agent_listing(request, pk):
 
 
 
-##################
-# CRM Listing Parent and Child images
-##################  
+#########################################
+# Crm Listing
+#########################################
+# ==========================================
+# CREATE and UPDATE
+# ==========================================
+
+# ==========================================
+# Helpers
+# ==========================================
+
+def _to_bool(value):
+    """Normalize multipart/form boolean-ish values to real bools."""
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return bool(value)
+    s = str(value).strip().lower()
+    if s in ("true", "1", "on", "yes"):
+        return True
+    if s in ("false", "0", "off", "no", ""):
+        return False
+    return value  # let DRF raise a proper validation error
+
+
+# Fields that are booleans on the model and may arrive as strings via multipart
+_BOOL_FIELDS = [
+    "need_followup", "confirmed", "hot_deal", "marketing", "empty", "occupied",
+    "property_finder", "property_finder_request",
+    "central_ac", "reception_waiting_room", "maids_room", "laundry_room",
+    "study_room", "driver_room", "balcony_or_terrace", "childrens_play_area",
+    "barbeque_area", "storage_areas", "cafeteria_or_canteen", "private_garden",
+    "view_of_water", "view_of_landmark", "private_gym", "shared_gym", "jacuzzi",
+    "built_in_wardrobes", "built_in_kitchen_appliances", "walk_in_closet",
+    "security", "lobby_in_building", "cleaning_services", "private_pool",
+    "shared_pool", "atm_facility", "pets_allowed", "covered_parking",
+]
+
+# ✅ Fields that are nullable FKs — "" must become None
+_FK_FIELDS = {
+    "listing_owner", "listing_source",
+    "ad_zone", "area", "zone", "sector", "ownership", "view",
+}
+
+# File fields to clean up on replacement
+_FILE_FIELDS = ("title_deed", "cover_image", "video_1", "video_2")
+
+
+def _clean_payload(data):
+    """
+    Normalize empty strings to None for typed/nullable fields so DRF's
+    validators don't choke on "" for DateField / DateTimeField /
+    DecimalField / IntegerField / FK fields.
+    """
+    NUMERIC_OR_DATE = {
+        "issue_expiry",
+        "owner_followup_date",
+        "evacuation_date",
+        "sale_price", "sale_price_sqft", "service_charge",
+        "rent_price", "rent_price_yearly",
+        "bedrooms", "bathrooms", "parking",
+    }
+    cleaned = data.copy()
+    for key, value in cleaned.items():
+        if value == "" and (key in NUMERIC_OR_DATE or key in _FK_FIELDS):
+            cleaned[key] = None
+    return cleaned
+
+
+def _normalize_payload(data):
+    """
+    - Drop fields the serializer treats as read-only / computed.
+    - Collapse `status` -> `property_status`.
+    - Coerce multipart boolean strings to real booleans.
+    - Normalize empty strings for nullable unique CharFields to None.
+    - Normalize empty FK strings to None.
+    """
+    payload = _clean_payload(data)
+
+    # Never accept these from the client
+    payload.pop("gallery_images", None)
+    payload.pop("followup_remaining_days", None)
+
+    # Canonical status key
+    if "status" in payload:
+        status_val = payload.pop("status")
+        if not payload.get("property_status"):
+            payload["property_status"] = status_val
+
+    # Booleans
+    for field in _BOOL_FIELDS:
+        if field in payload:
+            payload[field] = _to_bool(payload[field])
+
+    # Nullable unique text fields: "" -> None
+    for field in ("unit_no", "permit_no", "reference_no"):
+        if field in payload and isinstance(payload[field], str) and payload[field].strip() == "":
+            payload[field] = None
+
+    # ✅ NEW: auto-set property_finder when permit_type == ADREC (if not provided)
+    permit_type = str(payload.get("permit_type") or "").strip().upper()
+    if permit_type == "ADREC" and "property_finder" not in payload:
+        payload["property_finder"] = True
+
+    return payload
+
+
+# ==========================================
+# CREATE
+# ==========================================
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
+def listing_create(request):
+    """
+    Create a new CRM listing.
+    - Multipart form-data (gallery images supported)
+    - property_status defaults to "draft"
+    - created_by / updated_by auto-assigned
+    - reference_no: user-supplied value is preserved; blank triggers auto-generation
+    """
+    profile = getattr(request.user, "profile", None)
+    data = _normalize_payload(request.data)
+
+    # Default status on create
+    if not data.get("property_status"):
+        data["property_status"] = "draft"
+
+    # Drop None reference_no so the model's save() generates it
+    if data.get("reference_no") is None:
+        data.pop("reference_no", None)
+
+    serializer = CrmListingSerializer(data=data, context={"request": request})
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    listing = serializer.save(created_by=profile, updated_by=profile)
+
+    # ✅ Gallery images (append) — cap at 20
+    images = request.FILES.getlist("gallery_images")
+    if len(images) > 20:
+        return Response(
+            {"gallery_images": "Maximum 20 images per request."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    for image in images:
+        ListingImage.objects.create(listing=listing, image=image)
+
+    return Response(
+        {
+            "message": "Listing created successfully.",
+            "data": CrmListingSerializer(listing, context={"request": request}).data,
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+# ==========================================
+# UPDATE
+# ==========================================
+@api_view(["PUT", "PATCH"])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
+def listing_update(request, pk):
+    try:
+        listing = CrmListing.objects.get(pk=pk)
+    except CrmListing.DoesNotExist:
+        return Response(
+            {"error": "Listing not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    # ✅ Allow partial updates via PUT as well — multipart + nested FKs
+    #    make strict PUT too brittle. PATCH and PUT behave the same.
+    partial = True
+
+    payload = _normalize_payload(request.data)
+
+    # On update, an explicit empty reference_no means "regenerate"
+    if "reference_no" in payload and payload["reference_no"] is None:
+        payload.pop("reference_no")
+
+    serializer = CrmListingSerializer(
+        listing,
+        data=payload,
+        partial=partial,
+        context={"request": request},
+    )
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    # ✅ Delete old files that are about to be replaced
+    for field in _FILE_FIELDS:
+        if request.FILES.get(field):
+            old = getattr(listing, field, None)
+            if old:
+                try:
+                    old.delete(save=False)
+                except Exception:
+                    pass  # file already gone; ignore
+
+    profile = getattr(request.user, "profile", None)
+    listing = serializer.save(updated_by=profile)
+
+    # Append new gallery images — cap at 20
+    images = request.FILES.getlist("gallery_images")
+    if len(images) > 20:
+        return Response(
+            {"gallery_images": "Maximum 20 images per request."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    for image in images:
+        ListingImage.objects.create(listing=listing, image=image)
+
+    return Response(
+        {
+            "message": "Listing updated successfully.",
+            "data": CrmListingSerializer(listing, context={"request": request}).data,
+        },
+        status=status.HTTP_200_OK,
+    )
+    
+# ========================================
+# End create and Update
+# =========================================
+
 # ==========================================
 # HELPERS (single source of truth)
 # ==========================================
@@ -8034,22 +8259,27 @@ def delete_agent_listing(request, pk):
 def _clean_payload(data):
     """
     Normalize empty strings to None so DRF's type validators
-    don't choke on "" for DateField / DateTimeField / DecimalField / IntegerField.
+    don't choke on "" for DateField / DateTimeField / DecimalField / IntegerField / FK fields.
 
     `data` for multipart is a QueryDict (immutable) — we return a plain dict.
     """
     NUMERIC_OR_DATE = {
         "issue_expiry",
         "owner_followup_date",
-        "evacuation_date",          # ✅ NEW
+        "evacuation_date",
         "sale_price", "sale_price_sqft", "service_charge",
         "rent_price", "rent_price_yearly",
         "bedrooms", "bathrooms", "parking",
     }
+    FK_FIELDS = {
+        "listing_owner", "listing_source",
+        "ad_zone", "area", "zone", "sector", "ownership", "view",
+        "created_by", "updated_by",
+    }
 
     cleaned = data.copy()
     for key, value in cleaned.items():
-        if value == "" and key in NUMERIC_OR_DATE:
+        if value == "" and (key in NUMERIC_OR_DATE or key in FK_FIELDS):
             cleaned[key] = None
     return cleaned
 
@@ -8064,8 +8294,236 @@ def _get_user_role(profile):
 
 
 # ---------------------------------------------------------------------------
-# Filter bar
+# Full-field search + filter bar
 # ---------------------------------------------------------------------------
+
+# All boolean flags from the CrmListing model (used by both filter & search)
+_ALL_BOOL_FIELDS = [
+    "need_followup", "confirmed", "hot_deal", "marketing", "empty", "occupied",
+    "property_finder", "property_finder_request",
+    "central_ac", "reception_waiting_room", "maids_room", "laundry_room",
+    "study_room", "driver_room", "balcony_or_terrace", "childrens_play_area",
+    "barbeque_area", "storage_areas", "cafeteria_or_canteen", "private_garden",
+    "view_of_water", "view_of_landmark", "private_gym", "shared_gym", "jacuzzi",
+    "built_in_wardrobes", "built_in_kitchen_appliances", "walk_in_closet",
+    "security", "lobby_in_building", "cleaning_services", "private_pool",
+    "shared_pool", "atm_facility", "pets_allowed", "covered_parking",
+]
+
+
+def _to_bool_param(value):
+    """Parse query-param booleans ('true'/'1'/'on'/'yes' → True)."""
+    if value is None:
+        return None
+    return str(value).strip().lower() in ("true", "1", "on", "yes")
+
+
+def _apply_search(queryset, search):
+    """
+    Free-text search across EVERY meaningful field of CrmListing:
+      - Text fields (title, reference_no, unit_no, permit_no, description, notes, ...)
+      - Choice display labels (status / offer / category)
+      - FK names (ad_zone, area, zone, sector, ownership, view,
+                  listing_owner, listing_source, created_by, updated_by)
+      - Numeric fields (bedrooms, bathrooms, parking) via exact match
+    Uses icontains → case-insensitive, works on Postgres + MySQL + SQLite.
+    """
+    if not search:
+        return queryset
+
+    q = Q()
+
+    # -------- plain text fields --------
+    text_fields = [
+        "title", "reference_no", "unit_no", "permit_no", "permit_type",
+        "permit_status", "property_type", "property_project",
+        "payment_method", "rent_type", "furnished",
+        "municipality", "municipality_no",
+        "road_name", "land_no", "plot_no", "plot_address",
+        "location_text", "location_url",
+        "project_name",
+        "title_description", "description", "notes",
+    ]
+    for f in text_fields:
+        q |= Q(**{f"{f}__icontains": search})
+
+    # -------- choice fields — match by value OR display label --------
+    # Status
+    status_matches = [
+        val for val, label in CrmListing.STATUS_CHOICES
+        if search.lower() in val.lower() or search.lower() in label.lower()
+    ]
+    if status_matches:
+        q |= Q(property_status__in=status_matches)
+
+    # Offer
+    offer_matches = [
+        val for val, label in CrmListing.OFFER
+        if search.lower() in val.lower() or search.lower() in label.lower()
+    ]
+    if offer_matches:
+        q |= Q(property_offer__in=offer_matches)
+
+    # Category
+    category_matches = [
+        val for val, label in CrmListing.CATEGORY
+        if search.lower() in val.lower() or search.lower() in label.lower()
+    ]
+    if category_matches:
+        q |= Q(property_category__in=category_matches)
+
+    # -------- FK name lookups --------
+    q |= Q(ad_zone__name__icontains=search)
+    q |= Q(area__name__icontains=search)
+    q |= Q(zone__name__icontains=search)
+    q |= Q(sector__name__icontains=search)
+    q |= Q(ownership__name__icontains=search)
+    q |= Q(view__name__icontains=search)
+
+    # Owner (CrmOwner.name) & source / created_by / updated_by (Profile.name-ish)
+    q |= Q(listing_owner__name__icontains=search)
+    q |= Q(listing_source__name__icontains=search)
+    q |= Q(created_by__name__icontains=search)
+    q |= Q(updated_by__name__icontains=search)
+
+    # -------- numeric fields (exact integer match when search is numeric) --------
+    if search.isdigit():
+        n = int(search)
+        q |= Q(bedrooms=n)
+        q |= Q(bathrooms=n)
+        q |= Q(parking=n)
+
+    return queryset.filter(q)
+
+
+def _apply_direct_field_filters(queryset, request):
+    """
+    Apply each `?param=` filter directly to the matching model field.
+
+    Supported query params (all optional, all combinable):
+      Text (icontains):   title, reference_no, unit_no, permit_no,
+                          permit_type, permit_status, property_type,
+                          property_project, payment_method, rent_type,
+                          furnished, municipality, municipality_no,
+                          road_name, land_no, plot_no, plot_address,
+                          location_text, project_name, description, notes
+      Choice (iexact):    property_status, property_offer, property_category
+      Integer (exact):    bedrooms, bathrooms, parking
+      FK id (exact):      view, ad_zone, area, zone, sector, ownership,
+                          listing_owner, listing_source, created_by, updated_by
+      Price range:        min_price / max_price (both sale_price OR rent_price)
+                          min_sale_price / max_sale_price
+                          min_rent_price / max_rent_price
+      Booleans:           any _ALL_BOOL_FIELDS via ?field=true|false
+      Presence:           has_cover_image, has_title_deed, has_gallery
+      Date range:         date_from, date_to (created_at)
+      Amenities (AND):    amenity=central_ac,maids_room,private_pool
+    """
+    p = request.query_params
+
+    # --- text ---
+    text_icontains = [
+        "title", "reference_no", "unit_no", "permit_no",
+        "permit_type", "permit_status", "property_type",
+        "property_project", "payment_method", "rent_type",
+        "furnished", "municipality", "municipality_no",
+        "road_name", "land_no", "plot_no", "plot_address",
+        "location_text", "project_name", "description", "notes",
+    ]
+    for f in text_icontains:
+        v = p.get(f)
+        if v and v.strip():
+            queryset = queryset.filter(**{f"{f}__icontains": v.strip()})
+
+    # --- choice (exact, case-insensitive) ---
+    for f in ("property_status", "property_offer", "property_category"):
+        v = p.get(f)
+        if v and v.strip():
+            queryset = queryset.filter(**{f"{f}__iexact": v.strip()})
+
+    # --- integer exact ---
+    for f in ("bedrooms", "bathrooms", "parking"):
+        v = p.get(f)
+        if v is not None and str(v).strip().isdigit():
+            queryset = queryset.filter(**{f: int(v)})
+
+    # --- FK id exact ---
+    for f in (
+        "view", "ad_zone", "area", "zone", "sector", "ownership",
+        "listing_owner", "listing_source", "created_by", "updated_by",
+    ):
+        v = p.get(f)
+        if v is not None and str(v).strip().isdigit():
+            queryset = queryset.filter(**{f"{f}_id": int(v)})
+
+    # --- price ranges ---
+    def _dec(v):
+        try:
+            from decimal import Decimal
+            return Decimal(str(v).strip())
+        except Exception:
+            return None
+
+    min_price = _dec(p.get("min_price"))
+    max_price = _dec(p.get("max_price"))
+    if min_price is not None:
+        queryset = queryset.filter(
+            Q(sale_price__gte=min_price) | Q(rent_price__gte=min_price)
+        )
+    if max_price is not None:
+        queryset = queryset.filter(
+            Q(sale_price__lte=max_price) | Q(rent_price__lte=max_price)
+        )
+
+    for prefix, field in (("sale_price", "sale_price"), ("rent_price", "rent_price")):
+        lo = _dec(p.get(f"min_{prefix}"))
+        hi = _dec(p.get(f"max_{prefix}"))
+        if lo is not None:
+            queryset = queryset.filter(**{f"{field}__gte": lo})
+        if hi is not None:
+            queryset = queryset.filter(**{f"{field}__lte": hi})
+
+    # --- boolean flags (any field in _ALL_BOOL_FIELDS) ---
+    for f in _ALL_BOOL_FIELDS:
+        v = p.get(f)
+        if v is not None and str(v).strip().lower() in ("true", "false", "1", "0"):
+            queryset = queryset.filter(**{f: _to_bool_param(v)})
+
+    # --- presence of files ---
+    v = p.get("has_cover_image")
+    if v is not None:
+        queryset = queryset.filter(cover_image__isnull=(not _to_bool_param(v))) \
+                   if _to_bool_param(v) else queryset.exclude(cover_image="")
+    v = p.get("has_title_deed")
+    if v is not None and _to_bool_param(v):
+        queryset = queryset.exclude(title_deed="")
+
+    v = p.get("has_gallery")
+    if v is not None:
+        if _to_bool_param(v):
+            queryset = queryset.filter(gallery_images__isnull=False).distinct()
+        else:
+            queryset = queryset.filter(gallery_images__isnull=True)
+
+    # --- date range (created_at) ---
+    date_from = p.get("date_from")
+    date_to = p.get("date_to")
+    if date_from:
+        queryset = queryset.filter(created_at__date__gte=date_from)
+    if date_to:
+        queryset = queryset.filter(created_at__date__lte=date_to)
+
+    # --- amenities AND-joined ---
+    amenity = p.get("amenity")
+    if amenity:
+        names = [a.strip() for a in amenity.split(",") if a.strip()]
+        for n in names:
+            if n in _ALL_BOOL_FIELDS:
+                queryset = queryset.filter(**{n: True})
+
+    return queryset
+
+
 def _apply_filter_bar(queryset, request):
     """
     Supported `?filter=` values:
@@ -8077,6 +8535,8 @@ def _apply_filter_bar(queryset, request):
 
     Additional:
         ?need_followup=true|false   (combinable with `filter`)
+        ?search=...                 (full-field free-text)
+        ?<field>=...                (direct field filters — see _apply_direct_field_filters)
     """
     filter_type = request.query_params.get("filter")
     today = timezone.localdate()
@@ -8152,55 +8612,13 @@ def _apply_filter_bar(queryset, request):
     if need_followup_param in ("true", "false"):
         queryset = queryset.filter(need_followup=(need_followup_param == "true"))
 
+    # ✅ NEW: full-field free-text search
+    queryset = _apply_search(queryset, (request.query_params.get("search") or "").strip())
+
+    # ✅ NEW: direct field filters (text / choice / int / FK / price / boolean / date / amenity)
+    queryset = _apply_direct_field_filters(queryset, request)
+
     return queryset
-
-
-# ==========================================
-# CREATE
-# ==========================================
-@api_view(["POST"])
-@permission_classes([IsAuthenticated])
-@parser_classes([MultiPartParser, FormParser])
-def listing_create(request):
-    """
-    Create a new CRM listing.
-    - Multipart form-data (gallery images supported)
-    - property_status defaults to "draft"
-    - created_by / updated_by auto-assigned
-    """
-    profile = getattr(request.user, "profile", None)
-
-    data = _clean_payload(request.data)
-
-    # Normalize "status" -> "property_status"
-    if not data.get("property_status"):
-        data["property_status"] = data.get("status") or "draft"
-
-    # Strip read-only / file-list fields before validation
-    data.pop("status", None)
-    data.pop("gallery_images", None)
-    data.pop("followup_remaining_days", None)
-
-    if data.get("need_followup") in ("", None):
-        data.pop("need_followup", None)
-
-    serializer = CrmListingSerializer(data=data, context={"request": request})
-    if not serializer.is_valid():
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-    listing = serializer.save(created_by=profile, updated_by=profile)
-
-    # Gallery images
-    for image in request.FILES.getlist("gallery_images"):
-        ListingImage.objects.create(listing=listing, image=image)
-
-    return Response(
-        {
-            "message": "Listing created successfully.",
-            "data": CrmListingSerializer(listing, context={"request": request}).data,
-        },
-        status=status.HTTP_201_CREATED,
-    )
 
 
 # ==========================================
@@ -8213,7 +8631,7 @@ def get_all_listing(request):
         CrmListing.objects
         .select_related(
             "created_by", "updated_by", "listing_owner", "listing_source",
-            "ad_zone", "area", "zone", "sector", "ownership",
+            "ad_zone", "area", "zone", "sector", "ownership", "view",
         )
         .prefetch_related("gallery_images")
         .order_by("-created_at")
@@ -8241,7 +8659,7 @@ def get_my_listing(request):
         .filter(created_by=user_profile)
         .select_related(
             "created_by", "updated_by", "listing_owner", "listing_source",
-            "ad_zone", "area", "zone", "sector", "ownership",
+            "ad_zone", "area", "zone", "sector", "ownership", "view",
         )
         .prefetch_related("gallery_images")
         .order_by("-created_at")
@@ -8265,7 +8683,7 @@ def listing_detail(request, pk):
             CrmListing.objects
             .select_related(
                 "created_by", "updated_by", "listing_owner", "listing_source",
-                "ad_zone", "area", "zone", "sector", "ownership",
+                "ad_zone", "area", "zone", "sector", "ownership", "view",
             )
             .prefetch_related("gallery_images")
             .get(pk=pk)
@@ -8278,60 +8696,6 @@ def listing_detail(request, pk):
 
     serializer = CrmListingSerializer(obj, context={"request": request})
     return Response(serializer.data, status=status.HTTP_200_OK)
-
-
-# ==========================================
-# UPDATE
-# ==========================================
-@api_view(["PUT", "PATCH"])
-@permission_classes([IsAuthenticated])
-@parser_classes([MultiPartParser, FormParser])
-def listing_update(request, pk):
-    try:
-        listing = CrmListing.objects.get(pk=pk)
-    except CrmListing.DoesNotExist:
-        return Response(
-            {"error": "Listing not found."},
-            status=status.HTTP_404_NOT_FOUND,
-        )
-
-    partial = request.method == "PATCH"
-    payload = _clean_payload(request.data)
-
-    payload.pop("gallery_images", None)
-    payload.pop("followup_remaining_days", None)
-
-    if "status" in payload and not payload.get("property_status"):
-        payload["property_status"] = payload.pop("status")
-    else:
-        payload.pop("status", None)
-
-    if payload.get("need_followup") == "":
-        payload.pop("need_followup", None)
-
-    serializer = CrmListingSerializer(
-        listing,
-        data=payload,
-        partial=partial,
-        context={"request": request},
-    )
-    if not serializer.is_valid():
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-    profile = getattr(request.user, "profile", None)
-    listing = serializer.save(updated_by=profile)
-
-    # Append new gallery images
-    for image in request.FILES.getlist("gallery_images"):
-        ListingImage.objects.create(listing=listing, image=image)
-
-    return Response(
-        {
-            "message": "Listing updated successfully.",
-            "data": CrmListingSerializer(listing, context={"request": request}).data,
-        },
-        status=status.HTTP_200_OK,
-    )
 
 
 # ==========================================
@@ -8394,7 +8758,6 @@ def listing_image_delete(request, pk):
         {"message": "Image deleted successfully."},
         status=status.HTTP_200_OK,
     )
-
 
 # Listing Dashboard
 # ---------------------------------------------------------------------------

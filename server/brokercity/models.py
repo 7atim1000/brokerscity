@@ -1185,7 +1185,7 @@ class Sector(models.Model):
         return self.name
 
 
-
+#Ownership' was already registered. Reloading models is not advised as it can lead to inconsistencies,
 class Ownership(models.Model):
     """New lookup table — replaces free-text ownership references"""
     name = models.CharField(max_length=255, unique=True)
@@ -1202,6 +1202,17 @@ class Ownership(models.Model):
 
 
 
+
+class View(models.Model):
+    name = models.CharField(max_length=255, unique=True)
+
+    class Meta:
+        verbose_name = "View"
+        verbose_name_plural = "Views"
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
 
 #######Crm Listing
 
@@ -1327,13 +1338,16 @@ class CrmListing(models.Model):
     REFERENCE_TYPE_MAP = {
         'apartment':            'AP',
         'villa':                'V',
+        'twin villa':           'TV',
+        "Duplex Villa" :        'DV',
+        "Commerial Villa" :     'CV',
         'building':             'B',
         'land':                 'L',
+        'Commerial land':       'CL',
         'office':               'O',
         'commercial building':  'CB',
         'studio':               'ST',
         'shop':                 'SH',
-        'twin villa':           'TV',
         'townhouse':            'TH',
         'compound':             'C',
         'farm':                 'F',
@@ -1368,27 +1382,17 @@ class CrmListing(models.Model):
         related_name='listings',
         help_text="The Owner of listing",
     )
-    need_followup = models.BooleanField(
-        default=True,
-        help_text="Check the Owner followup date",
-    )
+    need_followup = models.BooleanField(default=True, help_text="Check the Owner followup date",)
     owner_followup_date = models.DateTimeField(blank=True, null=True)
-    followup_remaining_days = models.PositiveIntegerField(blank=True, null=True)
-
-    confirmed = models.BooleanField(
-        default=False,
-        help_text="Check if the Listing is confirmed",
-    )
+    #followup_remaining_days # ✅ Keep only the @property (already present)
+    confirmed = models.BooleanField(default=False, help_text="Check if the Listing is confirmed",)
 
     # ------------------------------------------------------------------
     # Reference — NOT unique on the DB level (empty strings allowed),
     # but generated values are practically unique via the increment logic.
     # ------------------------------------------------------------------
 
-    reference_no = models.CharField(
-        max_length=50,
-        blank=True,
-        db_index=True,
+    reference_no = models.CharField(max_length=50, blank=True, db_index=True,
         help_text="Auto-generated reference (or user-supplied). "
                   "Format: BC-{OFFER}-{TYPE}-{NUMBER}",
     )
@@ -1397,20 +1401,16 @@ class CrmListing(models.Model):
     # Property Overview
     # ------------------------------------------------------------------
 
-    title = models.CharField(
-        max_length=250,
-        default="",
-        help_text="Unit title",
+    title = models.CharField(max_length=250, default="", help_text="Property view",)
+    view = models.ForeignKey(
+        'View',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='listings',
+        help_text="The unit view",
     )
-    
-    hot_deal = models.BooleanField(
-        default=False,
-        help_text="The Listing is hot deal or not",
-    )
-    marketing = models.BooleanField(
-        default=False,
-        help_text="The Listing is need marketing or not",
-    )
+    hot_deal = models.BooleanField(default=False, help_text="The Listing is hot deal or not",)
+    marketing = models.BooleanField(default=False, help_text="The Listing is need marketing or not",)
 
     # ------------------------------------------------------------------
     # Category / Offer / Status
@@ -1427,6 +1427,7 @@ class CrmListing(models.Model):
     property_category = models.CharField(choices=CATEGORY, null=True, blank=True, max_length=250, help_text="Property Category / residential, commercial",)
     property_type = models.CharField(null=True, blank=True, max_length=250, help_text="Type of property / Villa-Land-Apartment",)
 
+    #property  (offplan primmary, secondery, Ready)
     # ------------------------------------------------------------------
     # Unit / Rooms
     # ------------------------------------------------------------------
@@ -1479,8 +1480,11 @@ class CrmListing(models.Model):
     sector = models.ForeignKey(Sector, on_delete=models.PROTECT, related_name='properties', null=True, blank=True, help_text="Sub zone / Ocean Square / sub-community",)
     ownership = models.ForeignKey(Ownership, on_delete=models.PROTECT, related_name='properties', null=True, blank=True, help_text="Freehold, Off-plan, Private",)
 
-    project_name = models.CharField(max_length=250, blank=True, null=True, help_text="Project name in off-plan", )
-
+    project_name = models.CharField(max_length=250, blank=True, null=True, help_text="Project name in off-plan",)
+    project_stage = models.CharField(max_length=250, blank=True, null=True, help_text="Stage name on project",)
+    developer_name = models.CharField(max_length=250, blank=True, null=True, help_text="Developer name",)
+    property_project = models.CharField(null=True, blank=True, max_length=250, help_text="offplan primmary, offplan secondry, Ready",)     
+    
     # ------------------------------------------------------------------
     # Property Details
     # ------------------------------------------------------------------
@@ -1528,32 +1532,42 @@ class CrmListing(models.Model):
     # ------------------------------------------------------------------
 
     central_ac = models.BooleanField(default=False)
+    
+    reception_waiting_room = models.BooleanField(default=False)
     maids_room = models.BooleanField(default=False)
-    built_in_wardrobes = models.BooleanField(default=False)
-    walk_in_closet = models.BooleanField(default=False)
-    balcony_or_terrace = models.BooleanField(default=False)
-    built_in_kitchen_appliances = models.BooleanField(default=False)
     laundry_room = models.BooleanField(default=False)
-    storage_areas = models.BooleanField(default=False)
     study_room = models.BooleanField(default=False)
+    driver_room = models.BooleanField(default=False)
+    balcony_or_terrace = models.BooleanField(default=False)
+    childrens_play_area = models.BooleanField(default=False)
+    barbeque_area = models.BooleanField(default=False)
+    storage_areas = models.BooleanField(default=False)
+    cafeteria_or_canteen = models.BooleanField(default=False)
+    private_garden = models.BooleanField(default=False)
+
+    view_of_water = models.BooleanField(default=False)
+    view_of_landmark = models.BooleanField(default=False)
+    
+    private_gym = models.BooleanField(default=False)
+    shared_gym = models.BooleanField(default=False)
+    jacuzzi = models.BooleanField(default=False)
+
+    built_in_wardrobes = models.BooleanField(default=False)
+    built_in_kitchen_appliances = models.BooleanField(default=False)
+
+    walk_in_closet = models.BooleanField(default=False)
+    
     security = models.BooleanField(default=False)
     lobby_in_building = models.BooleanField(default=False)
     cleaning_services = models.BooleanField(default=False)
     private_pool = models.BooleanField(default=False)
     shared_pool = models.BooleanField(default=False)
-    private_gym = models.BooleanField(default=False)
-    shared_gym = models.BooleanField(default=False)
-    jacuzzi = models.BooleanField(default=False)
-    reception_waiting_room = models.BooleanField(default=False)
+    
     atm_facility = models.BooleanField(default=False)
-    cafeteria_or_canteen = models.BooleanField(default=False)
-    private_garden = models.BooleanField(default=False)
-    view_of_landmark = models.BooleanField(default=False)
-    childrens_play_area = models.BooleanField(default=False)
-    barbeque_area = models.BooleanField(default=False)
+
     pets_allowed = models.BooleanField(default=False)
     covered_parking = models.BooleanField(default=False)
-    view_of_water = models.BooleanField(default=False)
+    
 
     # ------------------------------------------------------------------
     # Media
@@ -1735,6 +1749,8 @@ class CrmListing(models.Model):
 
     def __str__(self):
         return self.reference_no or self.unit_no or f"Listing {self.pk}"
+
+
 
 
 # ---------------------------------------------------------------------------

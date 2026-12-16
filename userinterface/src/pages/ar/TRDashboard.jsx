@@ -140,6 +140,16 @@ const TRDashboard = () => {
     // MANAGEMENT LINKS
     // =====================================================
     const managementPages = [
+        
+        {
+            name: "المعاملات المالية",
+            nameEn: "Transactions",
+            path: "/ar/transaction",
+            icon: FaFileInvoiceDollar,
+            description: "متابعة وإدارة جميع المعاملات المالية",
+            color: "#b91c1c",
+        },
+        
         {
             name: "إدارة البنوك",
             nameEn: "Banks Management",
@@ -172,14 +182,7 @@ const TRDashboard = () => {
             description: "عرض وإدارة الحسابات المالية",
             color: "#0f766e",
         },
-        {
-            name: "المعاملات المالية",
-            nameEn: "Transactions",
-            path: "/ar/transaction",
-            icon: FaFileInvoiceDollar,
-            description: "متابعة وإدارة جميع المعاملات المالية",
-            color: "#b91c1c",
-        },
+        
     ];
 
     // =====================================================
