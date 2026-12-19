@@ -28,9 +28,7 @@ from .models import (
     # CRM | # Assuming you have Comment and Activity models
     Lead, Comment, Activity, CrmOwner, CrmListing, ListingImage,
     ArchiveOwner, PermitNo, ArchiveProperty, AdZone, Area, Zone, Sector, Ownership, Property,
-    AdZone, Area, Zone, Sector, Ownership, CrmAgentListing, View
-    
-
+    AdZone, Area, Zone, Sector, Ownership, CrmAgentListing, View, ListingRequest
 )
 
 
@@ -1005,7 +1003,6 @@ class ViewSerializer(serializers.ModelSerializer):
 # ---------------------------------------------------------------------------
 # CRM Listing serializer
 # ---------------------------------------------------------------------------
-
 class CrmListingSerializer(serializers.ModelSerializer):
 
     # --------------------------------------------------------------
@@ -1017,8 +1014,8 @@ class CrmListingSerializer(serializers.ModelSerializer):
     area_detail      = AreaSerializer(source="area",            read_only=True)
     zone_detail      = ZoneSerializer(source="zone",            read_only=True)
     sector_detail    = SectorSerializer(source="sector",        read_only=True)
-    ownership_detail = OwnershipSerializer(source="ownership",  read_only=True)
-    view_detail      = ViewSerializer(source="view",            read_only=True)  # ✅ NEW
+    unit_type_detail = OwnershipSerializer(source="unit_type",  read_only=True)  # ✅ renamed from ownership_detail
+    view_detail      = ViewSerializer(source="view",            read_only=True)
 
     # --------------------------------------------------------------
     # Human-readable helpers
@@ -1051,13 +1048,17 @@ class CrmListingSerializer(serializers.ModelSerializer):
         max_length=200, required=False, allow_null=True, allow_blank=True, default=None
     )
 
+    # Nullable text fields — normalize "" → None
+    project_name     = serializers.CharField(max_length=250, required=False, allow_null=True, allow_blank=True, default=None)
+    project_stage    = serializers.CharField(max_length=250, required=False, allow_null=True, allow_blank=True, default=None)
+    developer_name   = serializers.CharField(max_length=250, required=False, allow_null=True, allow_blank=True, default=None)
+    handover         = serializers.CharField(max_length=250, required=False, allow_null=True, allow_blank=True, default=None)
+    payment_plan     = serializers.CharField(max_length=250, required=False, allow_null=True, allow_blank=True, default=None)
+
     class Meta:
         model = CrmListing
         fields = "__all__"
 
-        # ✅ SerializerMethodField items (title_deed_url, cover_image_url,
-        #    followup_remaining_days) are already read-only, so we no longer
-        #    list them here (DRF 3.14+ raises AssertionError if you do).
         read_only_fields = [
             "id",
             "created_at",
@@ -1098,7 +1099,6 @@ class CrmListingSerializer(serializers.ModelSerializer):
         return request.build_absolute_uri(obj.cover_image.url) if request else obj.cover_image.url
 
     def get_followup_remaining_days(self, obj):
-        # Delegates to the model @property (returns None / 0 / positive)
         return obj.followup_remaining_days
 
     # --------------------------------------------------------------
@@ -1110,6 +1110,31 @@ class CrmListingSerializer(serializers.ModelSerializer):
         return value.strip()
 
     def validate_permit_no(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_project_name(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_project_stage(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_developer_name(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_handover(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_payment_plan(self, value):
         if value is None or str(value).strip() == "":
             return None
         return value.strip()
@@ -1135,14 +1160,32 @@ class CrmListingSerializer(serializers.ModelSerializer):
             )
         return value
 
-    def validate_sale_price(self, value):
+    # ✅ Renamed from validate_sale_price
+    def validate_selling_price(self, value):
         if value is not None and value < 0:
-            raise serializers.ValidationError("Sale price cannot be negative.")
+            raise serializers.ValidationError("Selling price cannot be negative.")
+        return value
+
+    # ✅ New field
+    def validate_selling_price_sqft(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("Selling price per sqft cannot be negative.")
+        return value
+
+    # ✅ New field
+    def validate_original_price(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("Original price cannot be negative.")
         return value
 
     def validate_rent_price(self, value):
         if value is not None and value < 0:
             raise serializers.ValidationError("Rent price cannot be negative.")
+        return value
+
+    def validate_rent_price_yearly(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("Yearly rent price cannot be negative.")
         return value
 
     def validate_service_charge(self, value):
@@ -1154,28 +1197,28 @@ class CrmListingSerializer(serializers.ModelSerializer):
     # Cross-field validation
     # --------------------------------------------------------------
     def validate(self, attrs):
-        """
-        Cross-field rules:
-          1. Sale listings need sale_price > 0
-          2. Rent listings need rent_price > 0
-          3. Location hierarchy must be consistent
-          4. need_followup=True requires owner_followup_date
-          5. occupied=False forces evacuation_date=None
-        """
         instance = self.instance
 
         def _get(field):
             return attrs.get(field, getattr(instance, field, None) if instance else None)
 
-        offer      = _get("property_offer")
-        sale_price = _get("sale_price")
-        rent_price = _get("rent_price")
+        offer            = _get("property_offer")
+        selling_price    = _get("selling_price")     # ✅ renamed from sale_price
+        original_price   = _get("original_price")
+        rent_price       = _get("rent_price")
 
-        # 1) Sale listings
-        if offer == "sale" and (sale_price is None or sale_price <= 0):
+        # 1) Sale listings — must have a positive selling price
+        if offer == "sale" and (selling_price is None or selling_price <= 0):
             raise serializers.ValidationError(
-                {"sale_price": "Sale price must be greater than 0 for sale listings."}
+                {"selling_price": "Selling price must be greater than 0 for sale listings."}
             )
+
+        # 1b) For rent_and_sale, selling_price should also be set if provided
+        if offer == "rent_and_sale":
+            if (selling_price is None or selling_price <= 0) and (rent_price is None or rent_price <= 0):
+                raise serializers.ValidationError(
+                    {"selling_price": "At least one of selling_price or rent_price must be set for rent_and_sale listings."}
+                )
 
         # 2) Rent listings
         if offer == "rent" and (rent_price is None or rent_price <= 0):
@@ -1210,16 +1253,182 @@ class CrmListingSerializer(serializers.ModelSerializer):
                 {"owner_followup_date": "Follow-up date is required when need_followup is enabled."}
             )
 
-        # 5) Occupied -> evacuation_date consistency
+        # 5) Occupied → evacuation_date
         occupied = _get("occupied")
         if not occupied:
             attrs["evacuation_date"] = None
 
+        # 6) unit_type_status — validate against the allowed set if provided
+        unit_type_status = _get("unit_type_status")
+        if unit_type_status:
+            allowed_statuses = {
+                "primary", "primary secondary", "primary_secondary",
+                "offplan", "ready", "resale", "resale_offplan",
+                "resale offplan",
+            }
+            normalized = unit_type_status.strip().lower()
+            if normalized not in allowed_statuses:
+                raise serializers.ValidationError(
+                    {
+                        "unit_type_status": "Invalid value. Allowed: offplan (primary, primary secondary) | resale (ready, resale offplan)."
+                    }
+                )
+
+        # 7) tenure — validate against freehold / leasehold if provided
+        tenure = _get("tenure")
+        if tenure:
+            normalized = tenure.strip().lower()
+            if normalized not in {"freehold", "leasehold"}:
+                raise serializers.ValidationError(
+                    {"tenure": "Invalid tenure. Allowed: freehold, leasehold."}
+                )
+
         return attrs
 
+# ---------------------------------------------------------------------------
+# Listing Request 
+# ---------------------------------------------------------------------------
 
-        
-                 
+class ListingRequestSerializer(serializers.ModelSerializer):
+
+    # --------------------------------------------------------------
+    # Human-readable helpers (read-only)
+    # --------------------------------------------------------------
+    # These are all auto-derived from the existing fields, so the
+    # frontend gets nicely formatted values without extra work.
+
+    price_display = serializers.SerializerMethodField()
+    created_at_display = serializers.DateTimeField(
+        source="created_at",
+        format="%Y-%m-%d %H:%M",
+        read_only=True,
+    )
+
+    class Meta:
+        model = ListingRequest
+        fields = "__all__"
+        read_only_fields = [
+            "id",
+            "created_at",
+            "updated_at",
+        ]
+
+    # --------------------------------------------------------------
+    # Method fields
+    # --------------------------------------------------------------
+    def get_price_display(self, obj):
+        """Pretty-print Price as a numeric string (e.g. 1,500,000.00)."""
+        if obj.Price is None:
+            return None
+        try:
+            return f"{obj.Price:,.2f}"
+        except (TypeError, ValueError):
+            return str(obj.Price)
+
+    # --------------------------------------------------------------
+    # Field-level validation
+    # --------------------------------------------------------------
+    def validate_Price(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("Price cannot be negative.")
+        return value
+
+    def validate_Reference(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_Title(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_Type(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_Bedrooms(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_Size_sqft(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_Handover(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_Property_status(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+
+class ListingRequestBulkCreateSerializer(serializers.ListSerializer):
+    """
+    Bulk-create wrapper. Each item is validated individually so that
+    per-row errors are returned to the caller. On valid input, uses
+    `bulk_create` (single INSERT) for performance.
+    """
+
+    def create(self, validated_data):
+        items = [ListingRequest(**attrs) for attrs in validated_data]
+        return ListingRequest.objects.bulk_create(items, batch_size=500)
+
+
+class ListingRequestBulkItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ListingRequest
+        fields = "__all__"
+        read_only_fields = ["id", "created_at", "updated_at"]
+        list_serializer_class = ListingRequestBulkCreateSerializer
+
+    # Same normalizers as the single-item serializer — kept here for bulk flow
+    def validate_Price(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("Price cannot be negative.")
+        return value
+
+    def validate_Reference(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_Title(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_Type(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_Bedrooms(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_Size_sqft(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_Handover(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
+    def validate_Property_status(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+
 # CrmAgentListing Serializer
 class CrmAgentListingSerializer(serializers.ModelSerializer):
     # ✅ Display helpers

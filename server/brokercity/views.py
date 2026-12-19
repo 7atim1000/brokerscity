@@ -2,7 +2,7 @@ from rest_framework.decorators import api_view, permission_classes, parser_class
 from rest_framework.views import APIView    # ← NOT viewsets
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.contrib.auth.models import User
-from .models import Profile, CashBox, Bank, Transaction, Account, AccountCategory, Customer, WhatsAppMessage, Owner, Building, Unit, Slider, Rental, Developer, Offersale, PaymentPlan, Monitor, Rent, MonthlyPayment, get_or_create_today_log, Property, Permission, PropertyColdCalls, PropertyWantedArea, AdLead, LandingPageConfig, Lead,  CrmOwner, CrmListing, ListingImage, ArchiveOwner, PermitNo, ArchiveProperty, Maintenance, Visit, AdZone, Area, Zone, Sector, Ownership, Interviews, CrmAgentListing 
+from .models import Profile, CashBox, Bank, Transaction, Account, AccountCategory, Customer, WhatsAppMessage, Owner, Building, Unit, Slider, Rental, Developer, Offersale, PaymentPlan, Monitor, Rent, MonthlyPayment, get_or_create_today_log, Property, Permission, PropertyColdCalls, PropertyWantedArea, AdLead, LandingPageConfig, Lead,  CrmOwner, CrmListing, ListingImage, ArchiveOwner, PermitNo, ArchiveProperty, Maintenance, Visit, AdZone, Area, Zone, Sector, Ownership, Interviews, CrmAgentListing, ListingRequest 
 from rest_framework.response import Response
 from rest_framework import status, generics, filters
 from django.shortcuts import render, get_object_or_404
@@ -156,14 +156,12 @@ from .serializers import (
 
     PermitNoSerializer,
     ArchivePropertySerializer,
-    CrmAgentListingSerializer
-    
+    CrmAgentListingSerializer,
+    ListingRequestSerializer,
+    ListingRequestBulkItemSerializer,
     )
 
 # Dashboard
-
-
-
 
 # Pagination
 # from .pagination import ProjectPagination
@@ -8034,7 +8032,6 @@ def delete_agent_listing(request, pk):
 # ==========================================
 # Helpers
 # ==========================================
-
 def _to_bool(value):
     """Normalize multipart/form boolean-ish values to real bools."""
     if isinstance(value, bool):
@@ -8070,8 +8067,28 @@ _FK_FIELDS = {
     "ad_zone", "area", "zone", "sector", "ownership", "view",
 }
 
+# ✅ Text fields that should also get "" → None (cleaner DB, matches the
+#    serializer's validate_* normalizers)
+_NULLABLE_TEXT_FIELDS = {
+    "project_name", "project_stage", "developer_name", "handover",
+    "unit_no", "permit_no", "reference_no",
+    "municipality", "municipality_no",
+    "road_name", "land_no", "plot_no", "plot_address",
+    "location_text", "location_url",
+    "title_description", "notes",
+    "permit_type", "permit_status",
+    "property_type", "property_project",
+    "payment_method", "rent_type", "furnished",
+}
+
 # File fields to clean up on replacement
 _FILE_FIELDS = ("title_deed", "cover_image", "video_1", "video_2")
+
+# Fields used to pre-load relations when returning a serialized response
+_RELATED_FIELDS = (
+    "created_by", "updated_by", "listing_owner", "listing_source",
+    "ad_zone", "area", "zone", "sector", "ownership", "view",
+)
 
 
 def _clean_payload(data):
@@ -8090,18 +8107,25 @@ def _clean_payload(data):
     }
     cleaned = data.copy()
     for key, value in cleaned.items():
-        if value == "" and (key in NUMERIC_OR_DATE or key in _FK_FIELDS):
+        if value == "" and (
+            key in NUMERIC_OR_DATE
+            or key in _FK_FIELDS
+            or key in _NULLABLE_TEXT_FIELDS
+        ):
             cleaned[key] = None
     return cleaned
 
 
-def _normalize_payload(data):
+def _normalize_payload(data, *, is_create=False):
     """
     - Drop fields the serializer treats as read-only / computed.
     - Collapse `status` -> `property_status`.
     - Coerce multipart boolean strings to real booleans.
-    - Normalize empty strings for nullable unique CharFields to None.
-    - Normalize empty FK strings to None.
+    - Normalize empty strings for nullable text/FK fields to None.
+    - Auto-set `property_finder=True` when `permit_type == ADREC`:
+        * on CREATE: always (unless the client explicitly sent a value)
+        * on UPDATE: only if the client is explicitly changing permit_type
+          to ADREC in this request (avoids wiping a manual False)
     """
     payload = _clean_payload(data)
 
@@ -8120,17 +8144,41 @@ def _normalize_payload(data):
         if field in payload:
             payload[field] = _to_bool(payload[field])
 
-    # Nullable unique text fields: "" -> None
-    for field in ("unit_no", "permit_no", "reference_no"):
-        if field in payload and isinstance(payload[field], str) and payload[field].strip() == "":
-            payload[field] = None
-
-    # ✅ NEW: auto-set property_finder when permit_type == ADREC (if not provided)
-    permit_type = str(payload.get("permit_type") or "").strip().upper()
-    if permit_type == "ADREC" and "property_finder" not in payload:
-        payload["property_finder"] = True
+    # Auto-set property_finder when permit_type == ADREC (respect explicit value)
+    if "permit_type" in payload:
+        permit_type = str(payload.get("permit_type") or "").strip().upper()
+        if permit_type == "ADREC" and "property_finder" not in payload:
+            # Only auto-set on create, OR on update when the client explicitly
+            # sent a new permit_type value in this request
+            if is_create:
+                payload["property_finder"] = True
+            # On update we leave it alone unless the client also sent property_finder
 
     return payload
+
+
+def _reload_with_relations(listing):
+    """
+    ✅ Return a fresh instance with all FK relations pre-loaded, so nested
+    serializer fields (`view_detail`, `area_detail`, `ownership_detail`, …)
+    don't fire N+1 queries on the response.
+    """
+    return (
+        CrmListing.objects
+        .select_related(*_RELATED_FIELDS)
+        .prefetch_related("gallery_images")
+        .get(pk=listing.pk)
+    )
+
+
+def _validate_gallery_count(images, limit=20):
+    """Return an error response if the client sent too many gallery files."""
+    if len(images) > limit:
+        return Response(
+            {"gallery_images": f"Maximum {limit} images per request."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return None
 
 
 # ==========================================
@@ -8148,7 +8196,7 @@ def listing_create(request):
     - reference_no: user-supplied value is preserved; blank triggers auto-generation
     """
     profile = getattr(request.user, "profile", None)
-    data = _normalize_payload(request.data)
+    data = _normalize_payload(request.data, is_create=True)
 
     # Default status on create
     if not data.get("property_status"):
@@ -8164,15 +8212,16 @@ def listing_create(request):
 
     listing = serializer.save(created_by=profile, updated_by=profile)
 
-    # ✅ Gallery images (append) — cap at 20
+    # Gallery images (append) — cap at 20
     images = request.FILES.getlist("gallery_images")
-    if len(images) > 20:
-        return Response(
-            {"gallery_images": "Maximum 20 images per request."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+    err = _validate_gallery_count(images)
+    if err:
+        return err
     for image in images:
         ListingImage.objects.create(listing=listing, image=image)
+
+    # ✅ Reload with FK relations pre-loaded for the response (avoids N+1)
+    listing = _reload_with_relations(listing)
 
     return Response(
         {
@@ -8190,6 +8239,10 @@ def listing_create(request):
 @permission_classes([IsAuthenticated])
 @parser_classes([MultiPartParser, FormParser])
 def listing_update(request, pk):
+    """
+    Update a listing. Both PUT and PATCH behave as partial updates —
+    multipart + nested FKs make strict PUT too brittle.
+    """
     try:
         listing = CrmListing.objects.get(pk=pk)
     except CrmListing.DoesNotExist:
@@ -8198,11 +8251,11 @@ def listing_update(request, pk):
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # ✅ Allow partial updates via PUT as well — multipart + nested FKs
-    #    make strict PUT too brittle. PATCH and PUT behave the same.
     partial = True
 
-    payload = _normalize_payload(request.data)
+    # ✅ is_create=False → do NOT auto-set property_finder unless permit_type
+    #    was explicitly sent in this request
+    payload = _normalize_payload(request.data, is_create=False)
 
     # On update, an explicit empty reference_no means "regenerate"
     if "reference_no" in payload and payload["reference_no"] is None:
@@ -8217,28 +8270,36 @@ def listing_update(request, pk):
     if not serializer.is_valid():
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    # ✅ Delete old files that are about to be replaced
+    # ✅ Snapshot the OLD file references. Do NOT delete them yet — wait until
+    #    the DB save succeeds, otherwise a late failure would leave you with
+    #    no old file and no new file.
+    old_files_to_delete = []
     for field in _FILE_FIELDS:
         if request.FILES.get(field):
-            old = getattr(listing, field, None)
-            if old:
-                try:
-                    old.delete(save=False)
-                except Exception:
-                    pass  # file already gone; ignore
+            old_file = getattr(listing, field, None)
+            if old_file:
+                old_files_to_delete.append(old_file)
 
     profile = getattr(request.user, "profile", None)
     listing = serializer.save(updated_by=profile)
 
-    # Append new gallery images — cap at 20
+    # ✅ Now that the save succeeded, delete the old files from disk
+    for old_file in old_files_to_delete:
+        try:
+            old_file.delete(save=False)
+        except Exception:
+            pass  # file already gone; ignore
+
+    # Gallery images — append, cap at 20
     images = request.FILES.getlist("gallery_images")
-    if len(images) > 20:
-        return Response(
-            {"gallery_images": "Maximum 20 images per request."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+    err = _validate_gallery_count(images)
+    if err:
+        return err
     for image in images:
         ListingImage.objects.create(listing=listing, image=image)
+
+    # ✅ Reload with relations pre-loaded for the response
+    listing = _reload_with_relations(listing)
 
     return Response(
         {
@@ -8247,26 +8308,19 @@ def listing_update(request, pk):
         },
         status=status.HTTP_200_OK,
     )
-    
 # ========================================
 # End create and Update
 # =========================================
 
+
+# =========Start Fetching==================
 # ==========================================
 # HELPERS (single source of truth)
 # ==========================================
-
 def _clean_payload(data):
-    """
-    Normalize empty strings to None so DRF's type validators
-    don't choke on "" for DateField / DateTimeField / DecimalField / IntegerField / FK fields.
-
-    `data` for multipart is a QueryDict (immutable) — we return a plain dict.
-    """
+    """Normalize empty strings to None for typed/nullable fields."""
     NUMERIC_OR_DATE = {
-        "issue_expiry",
-        "owner_followup_date",
-        "evacuation_date",
+        "issue_expiry", "owner_followup_date", "evacuation_date",
         "sale_price", "sale_price_sqft", "service_charge",
         "rent_price", "rent_price_yearly",
         "bedrooms", "bathrooms", "parking",
@@ -8276,10 +8330,25 @@ def _clean_payload(data):
         "ad_zone", "area", "zone", "sector", "ownership", "view",
         "created_by", "updated_by",
     }
+    NULLABLE_TEXT_FIELDS = {
+        "project_name", "project_stage", "developer_name", "handover",
+        "unit_no", "permit_no", "reference_no",
+        "municipality", "municipality_no",
+        "road_name", "land_no", "plot_no", "plot_address",
+        "location_text", "location_url",
+        "title_description", "notes",
+        "permit_type", "permit_status",
+        "property_type", "property_project",
+        "payment_method", "rent_type", "furnished",
+    }
 
     cleaned = data.copy()
     for key, value in cleaned.items():
-        if value == "" and (key in NUMERIC_OR_DATE or key in FK_FIELDS):
+        if value == "" and (
+            key in NUMERIC_OR_DATE
+            or key in FK_FIELDS
+            or key in NULLABLE_TEXT_FIELDS
+        ):
             cleaned[key] = None
     return cleaned
 
@@ -8293,11 +8362,6 @@ def _get_user_role(profile):
     return str(role).lower()
 
 
-# ---------------------------------------------------------------------------
-# Full-field search + filter bar
-# ---------------------------------------------------------------------------
-
-# All boolean flags from the CrmListing model (used by both filter & search)
 _ALL_BOOL_FIELDS = [
     "need_followup", "confirmed", "hot_deal", "marketing", "empty", "occupied",
     "property_finder", "property_finder_request",
@@ -8312,43 +8376,35 @@ _ALL_BOOL_FIELDS = [
 
 
 def _to_bool_param(value):
-    """Parse query-param booleans ('true'/'1'/'on'/'yes' → True)."""
     if value is None:
         return None
     return str(value).strip().lower() in ("true", "1", "on", "yes")
 
 
 def _apply_search(queryset, search):
-    """
-    Free-text search across EVERY meaningful field of CrmListing:
-      - Text fields (title, reference_no, unit_no, permit_no, description, notes, ...)
-      - Choice display labels (status / offer / category)
-      - FK names (ad_zone, area, zone, sector, ownership, view,
-                  listing_owner, listing_source, created_by, updated_by)
-      - Numeric fields (bedrooms, bathrooms, parking) via exact match
-    Uses icontains → case-insensitive, works on Postgres + MySQL + SQLite.
-    """
+    """Free-text search across EVERY meaningful field."""
     if not search:
         return queryset
 
     q = Q()
 
-    # -------- plain text fields --------
     text_fields = [
         "title", "reference_no", "unit_no", "permit_no", "permit_type",
         "permit_status", "property_type", "property_project",
+        "project_name",
+        "project_stage",       # ✅ NEW
+        "developer_name",      # ✅ NEW
+        "handover",            # ✅ NEW
         "payment_method", "rent_type", "furnished",
         "municipality", "municipality_no",
         "road_name", "land_no", "plot_no", "plot_address",
         "location_text", "location_url",
-        "project_name",
         "title_description", "description", "notes",
     ]
     for f in text_fields:
         q |= Q(**{f"{f}__icontains": search})
 
-    # -------- choice fields — match by value OR display label --------
-    # Status
+    # Choice labels
     status_matches = [
         val for val, label in CrmListing.STATUS_CHOICES
         if search.lower() in val.lower() or search.lower() in label.lower()
@@ -8356,7 +8412,6 @@ def _apply_search(queryset, search):
     if status_matches:
         q |= Q(property_status__in=status_matches)
 
-    # Offer
     offer_matches = [
         val for val, label in CrmListing.OFFER
         if search.lower() in val.lower() or search.lower() in label.lower()
@@ -8364,7 +8419,6 @@ def _apply_search(queryset, search):
     if offer_matches:
         q |= Q(property_offer__in=offer_matches)
 
-    # Category
     category_matches = [
         val for val, label in CrmListing.CATEGORY
         if search.lower() in val.lower() or search.lower() in label.lower()
@@ -8372,7 +8426,7 @@ def _apply_search(queryset, search):
     if category_matches:
         q |= Q(property_category__in=category_matches)
 
-    # -------- FK name lookups --------
+    # FK name lookups
     q |= Q(ad_zone__name__icontains=search)
     q |= Q(area__name__icontains=search)
     q |= Q(zone__name__icontains=search)
@@ -8380,13 +8434,12 @@ def _apply_search(queryset, search):
     q |= Q(ownership__name__icontains=search)
     q |= Q(view__name__icontains=search)
 
-    # Owner (CrmOwner.name) & source / created_by / updated_by (Profile.name-ish)
     q |= Q(listing_owner__name__icontains=search)
     q |= Q(listing_source__name__icontains=search)
     q |= Q(created_by__name__icontains=search)
     q |= Q(updated_by__name__icontains=search)
 
-    # -------- numeric fields (exact integer match when search is numeric) --------
+    # Numeric
     if search.isdigit():
         n = int(search)
         q |= Q(bedrooms=n)
@@ -8397,57 +8450,36 @@ def _apply_search(queryset, search):
 
 
 def _apply_direct_field_filters(queryset, request):
-    """
-    Apply each `?param=` filter directly to the matching model field.
-
-    Supported query params (all optional, all combinable):
-      Text (icontains):   title, reference_no, unit_no, permit_no,
-                          permit_type, permit_status, property_type,
-                          property_project, payment_method, rent_type,
-                          furnished, municipality, municipality_no,
-                          road_name, land_no, plot_no, plot_address,
-                          location_text, project_name, description, notes
-      Choice (iexact):    property_status, property_offer, property_category
-      Integer (exact):    bedrooms, bathrooms, parking
-      FK id (exact):      view, ad_zone, area, zone, sector, ownership,
-                          listing_owner, listing_source, created_by, updated_by
-      Price range:        min_price / max_price (both sale_price OR rent_price)
-                          min_sale_price / max_sale_price
-                          min_rent_price / max_rent_price
-      Booleans:           any _ALL_BOOL_FIELDS via ?field=true|false
-      Presence:           has_cover_image, has_title_deed, has_gallery
-      Date range:         date_from, date_to (created_at)
-      Amenities (AND):    amenity=central_ac,maids_room,private_pool
-    """
+    """Per-field query-param filters."""
     p = request.query_params
 
-    # --- text ---
     text_icontains = [
         "title", "reference_no", "unit_no", "permit_no",
         "permit_type", "permit_status", "property_type",
-        "property_project", "payment_method", "rent_type",
+        "property_project", "project_name",
+        "project_stage",       # ✅ NEW
+        "developer_name",      # ✅ NEW
+        "handover",            # ✅ NEW
+        "payment_method", "rent_type",
         "furnished", "municipality", "municipality_no",
         "road_name", "land_no", "plot_no", "plot_address",
-        "location_text", "project_name", "description", "notes",
+        "location_text", "description", "notes",
     ]
     for f in text_icontains:
         v = p.get(f)
         if v and v.strip():
             queryset = queryset.filter(**{f"{f}__icontains": v.strip()})
 
-    # --- choice (exact, case-insensitive) ---
     for f in ("property_status", "property_offer", "property_category"):
         v = p.get(f)
         if v and v.strip():
             queryset = queryset.filter(**{f"{f}__iexact": v.strip()})
 
-    # --- integer exact ---
     for f in ("bedrooms", "bathrooms", "parking"):
         v = p.get(f)
         if v is not None and str(v).strip().isdigit():
             queryset = queryset.filter(**{f: int(v)})
 
-    # --- FK id exact ---
     for f in (
         "view", "ad_zone", "area", "zone", "sector", "ownership",
         "listing_owner", "listing_source", "created_by", "updated_by",
@@ -8456,12 +8488,12 @@ def _apply_direct_field_filters(queryset, request):
         if v is not None and str(v).strip().isdigit():
             queryset = queryset.filter(**{f"{f}_id": int(v)})
 
-    # --- price ranges ---
     def _dec(v):
+        if v is None:
+            return None
         try:
-            from decimal import Decimal
             return Decimal(str(v).strip())
-        except Exception:
+        except (InvalidOperation, ValueError):
             return None
 
     min_price = _dec(p.get("min_price"))
@@ -8475,28 +8507,41 @@ def _apply_direct_field_filters(queryset, request):
             Q(sale_price__lte=max_price) | Q(rent_price__lte=max_price)
         )
 
-    for prefix, field in (("sale_price", "sale_price"), ("rent_price", "rent_price")):
-        lo = _dec(p.get(f"min_{prefix}"))
-        hi = _dec(p.get(f"max_{prefix}"))
+    for field in ("sale_price", "rent_price"):
+        lo = _dec(p.get(f"min_{field}"))
+        hi = _dec(p.get(f"max_{field}"))
         if lo is not None:
             queryset = queryset.filter(**{f"{field}__gte": lo})
         if hi is not None:
             queryset = queryset.filter(**{f"{field}__lte": hi})
 
-    # --- boolean flags (any field in _ALL_BOOL_FIELDS) ---
+    # ✅ service_charge range
+    lo = _dec(p.get("min_service_charge"))
+    hi = _dec(p.get("max_service_charge"))
+    if lo is not None:
+        queryset = queryset.filter(service_charge__gte=lo)
+    if hi is not None:
+        queryset = queryset.filter(service_charge__lte=hi)
+
     for f in _ALL_BOOL_FIELDS:
         v = p.get(f)
         if v is not None and str(v).strip().lower() in ("true", "false", "1", "0"):
             queryset = queryset.filter(**{f: _to_bool_param(v)})
 
-    # --- presence of files ---
+    # ✅ Presence of files — fixed false-branch logic
     v = p.get("has_cover_image")
     if v is not None:
-        queryset = queryset.filter(cover_image__isnull=(not _to_bool_param(v))) \
-                   if _to_bool_param(v) else queryset.exclude(cover_image="")
+        if _to_bool_param(v):
+            queryset = queryset.exclude(Q(cover_image__isnull=True) | Q(cover_image=""))
+        else:
+            queryset = queryset.filter(Q(cover_image__isnull=True) | Q(cover_image=""))
+
     v = p.get("has_title_deed")
-    if v is not None and _to_bool_param(v):
-        queryset = queryset.exclude(title_deed="")
+    if v is not None:
+        if _to_bool_param(v):
+            queryset = queryset.exclude(Q(title_deed__isnull=True) | Q(title_deed=""))
+        else:
+            queryset = queryset.filter(Q(title_deed__isnull=True) | Q(title_deed=""))
 
     v = p.get("has_gallery")
     if v is not None:
@@ -8505,7 +8550,6 @@ def _apply_direct_field_filters(queryset, request):
         else:
             queryset = queryset.filter(gallery_images__isnull=True)
 
-    # --- date range (created_at) ---
     date_from = p.get("date_from")
     date_to = p.get("date_to")
     if date_from:
@@ -8513,7 +8557,6 @@ def _apply_direct_field_filters(queryset, request):
     if date_to:
         queryset = queryset.filter(created_at__date__lte=date_to)
 
-    # --- amenities AND-joined ---
     amenity = p.get("amenity")
     if amenity:
         names = [a.strip() for a in amenity.split(",") if a.strip()]
@@ -8525,19 +8568,6 @@ def _apply_direct_field_filters(queryset, request):
 
 
 def _apply_filter_bar(queryset, request):
-    """
-    Supported `?filter=` values:
-        Status:    draft | live | sold | rented | under_mou | under_reservation
-        Offer:     sale | rent | rent_and_sale
-        Category:  residential | commercial | agricultural | industrial | investment
-        Booleans:  hot_deal | marketing | confirmed | property_finder | property_finder_request
-        Follow-up: followup_due | followup_overdue | followup_this_week | followup_upcoming
-
-    Additional:
-        ?need_followup=true|false   (combinable with `filter`)
-        ?search=...                 (full-field free-text)
-        ?<field>=...                (direct field filters — see _apply_direct_field_filters)
-    """
     filter_type = request.query_params.get("filter")
     today = timezone.localdate()
 
@@ -8587,13 +8617,11 @@ def _apply_filter_bar(queryset, request):
 
     elif filter_type == "followup_due":
         queryset = queryset.filter(
-            need_followup=True,
-            owner_followup_date__date=today,
+            need_followup=True, owner_followup_date__date=today,
         )
     elif filter_type == "followup_overdue":
         queryset = queryset.filter(
-            need_followup=True,
-            owner_followup_date__date__lt=today,
+            need_followup=True, owner_followup_date__date__lt=today,
         )
     elif filter_type == "followup_this_week":
         week_ahead = today + timedelta(days=7)
@@ -8603,50 +8631,39 @@ def _apply_filter_bar(queryset, request):
         )
     elif filter_type == "followup_upcoming":
         queryset = queryset.filter(
-            need_followup=True,
-            owner_followup_date__date__gt=today,
+            need_followup=True, owner_followup_date__date__gt=today,
         )
 
-    # Direct boolean toggle
     need_followup_param = request.query_params.get("need_followup")
     if need_followup_param in ("true", "false"):
         queryset = queryset.filter(need_followup=(need_followup_param == "true"))
 
-    # ✅ NEW: full-field free-text search
     queryset = _apply_search(queryset, (request.query_params.get("search") or "").strip())
-
-    # ✅ NEW: direct field filters (text / choice / int / FK / price / boolean / date / amenity)
     queryset = _apply_direct_field_filters(queryset, request)
 
     return queryset
 
 
-# ==========================================
-# LIST — all listings
-# ==========================================
+_RELATED = (
+    "created_by", "updated_by", "listing_owner", "listing_source",
+    "ad_zone", "area", "zone", "sector", "ownership", "view",
+)
+
+
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_all_listing(request):
     queryset = (
         CrmListing.objects
-        .select_related(
-            "created_by", "updated_by", "listing_owner", "listing_source",
-            "ad_zone", "area", "zone", "sector", "ownership", "view",
-        )
+        .select_related(*_RELATED)
         .prefetch_related("gallery_images")
         .order_by("-created_at")
     )
     queryset = _apply_filter_bar(queryset, request)
-
-    serializer = CrmListingSerializer(
-        queryset, many=True, context={"request": request},
-    )
+    serializer = CrmListingSerializer(queryset, many=True, context={"request": request})
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 
-# ==========================================
-# LIST — my listings
-# ==========================================
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_my_listing(request):
@@ -8657,34 +8674,22 @@ def get_my_listing(request):
     queryset = (
         CrmListing.objects
         .filter(created_by=user_profile)
-        .select_related(
-            "created_by", "updated_by", "listing_owner", "listing_source",
-            "ad_zone", "area", "zone", "sector", "ownership", "view",
-        )
+        .select_related(*_RELATED)
         .prefetch_related("gallery_images")
         .order_by("-created_at")
     )
     queryset = _apply_filter_bar(queryset, request)
-
-    serializer = CrmListingSerializer(
-        queryset, many=True, context={"request": request},
-    )
+    serializer = CrmListingSerializer(queryset, many=True, context={"request": request})
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 
-# ==========================================
-# DETAIL
-# ==========================================
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def listing_detail(request, pk):
     try:
         obj = (
             CrmListing.objects
-            .select_related(
-                "created_by", "updated_by", "listing_owner", "listing_source",
-                "ad_zone", "area", "zone", "sector", "ownership", "view",
-            )
+            .select_related(*_RELATED)
             .prefetch_related("gallery_images")
             .get(pk=pk)
         )
@@ -8693,7 +8698,6 @@ def listing_detail(request, pk):
             {"error": "Listing not found."},
             status=status.HTTP_404_NOT_FOUND,
         )
-
     serializer = CrmListingSerializer(obj, context={"request": request})
     return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -8763,8 +8767,6 @@ def listing_image_delete(request, pk):
 # ---------------------------------------------------------------------------
 # Shared count builder
 # ---------------------------------------------------------------------------
-
-
 
 
 def _build_listing_counts(queryset):
@@ -8905,7 +8907,231 @@ def dashboard_all_listing(request):
     )
 
 
+#===================
+# Listing Request
+#===================
+# =========================================================
+# LIST ALL
+# =========================================================
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def listing_request_list(request):
+    """
+    GET /api/listingrequests/
 
+    Optional query params (all combinable):
+      ?search=...             — free-text across Reference, Title, Type,
+                                Bedrooms, Size_sqft, Handover, Property_status
+      ?Property_status=...    — exact (case-insensitive)
+      ?Type=...               — exact (case-insensitive)
+      ?min_price=..., ?max_price=...
+      ?date_from=YYYY-MM-DD, ?date_to=YYYY-MM-DD  (created_at)
+    """
+    queryset = ListingRequest.objects.all().order_by("-created_at")
+    p = request.query_params
+
+    # ---- free-text search ----
+    search = (p.get("search") or "").strip()
+    if search:
+        queryset = queryset.filter(
+            Q(Reference__icontains=search)
+            | Q(Title__icontains=search)
+            | Q(Type__icontains=search)
+            | Q(Bedrooms__icontains=search)
+            | Q(Size_sqft__icontains=search)
+            | Q(Handover__icontains=search)
+            | Q(Property_status__icontains=search)
+        )
+
+    # ---- direct filters ----
+    if p.get("Property_status"):
+        queryset = queryset.filter(Property_status__iexact=p["Property_status"].strip())
+    if p.get("Type"):
+        queryset = queryset.filter(Type__iexact=p["Type"].strip())
+
+    # ---- price range ----
+    try:
+        if p.get("min_price"):
+            queryset = queryset.filter(Price__gte=p["min_price"])
+        if p.get("max_price"):
+            queryset = queryset.filter(Price__lte=p["max_price"])
+    except (ValueError, TypeError):
+        pass
+
+    # ---- date range ----
+    if p.get("date_from"):
+        queryset = queryset.filter(created_at__date__gte=p["date_from"])
+    if p.get("date_to"):
+        queryset = queryset.filter(created_at__date__lte=p["date_to"])
+
+    serializer = ListingRequestSerializer(queryset, many=True)
+    return Response(
+        {
+            "count": queryset.count(),
+            "results": serializer.data,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+# =========================================================
+# BULK CREATE
+# =========================================================
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def listing_request_bulk_create(request):
+    """
+    POST /api/listingrequests/bulk-create/
+
+    Body: JSON array of ListingRequest objects
+      [
+        { "Reference": "BC-S-V-01", "Title": "...", "Price": 1500000 },
+        { "Reference": "BC-S-V-02", "Title": "...", "Price": 1900000 }
+      ]
+
+    Rules:
+      - Maximum 5,000 rows per request (configurable).
+      - If ANY row fails validation, NOTHING is inserted (atomic).
+      - Response includes per-row errors keyed by index for debugging.
+    """
+    MAX_BULK = 5000
+
+    data = request.data
+
+    # ✅ Must be a list
+    if not isinstance(data, list):
+        return Response(
+            {"error": "Expected a JSON array of ListingRequest objects."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # ✅ Empty list — nothing to do
+    if len(data) == 0:
+        return Response(
+            {"error": "Request body is empty."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # ✅ Size cap
+    if len(data) > MAX_BULK:
+        return Response(
+            {"error": f"Too many rows: {len(data)}. Max is {MAX_BULK}."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # ✅ Validate the whole list at once
+    serializer = ListingRequestBulkItemSerializer(data=data, many=True)
+    if not serializer.is_valid():
+        # DRF returns errors keyed by index
+        return Response(
+            {
+                "error": "Validation failed.",
+                "errors": serializer.errors,
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # ✅ Atomic bulk insert
+    try:
+        with transaction.atomic():
+            instances = serializer.save()
+
+        return Response(
+            {
+                "message": f"Created {len(instances)} listing request(s).",
+                "count": len(instances),
+                "ids": [obj.pk for obj in instances],
+            },
+            status=status.HTTP_201_CREATED,
+        )
+    except Exception as exc:
+        return Response(
+            {"error": f"Failed to create records: {exc}"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+
+# =========================================================
+# BULK DELETE
+# =========================================================
+@api_view(["POST", "DELETE"])
+@permission_classes([IsAuthenticated])
+def listing_request_bulk_delete(request):
+    """
+    POST /api/listingrequests/bulk-delete/
+      Body: { "ids": [1, 2, 3, 4] }
+
+    DELETE /api/listingrequests/bulk-delete/
+      Body: { "ids": [1, 2, 3, 4] }   (same payload)
+
+    Rules:
+      - Max 5,000 IDs per request.
+      - Returns per-ID status so the frontend knows what was deleted vs
+        missing.
+      - All deletes run inside a single transaction.
+    """
+    MAX_BULK = 5000
+
+    payload = request.data if isinstance(request.data, dict) else {}
+    ids = payload.get("ids")
+
+    if ids is None:
+        return Response(
+            {"error": "Missing 'ids' in body."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not isinstance(ids, list):
+        return Response(
+            {"error": "'ids' must be an array of integers."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if len(ids) == 0:
+        return Response(
+            {"error": "'ids' is empty — nothing to delete."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if len(ids) > MAX_BULK:
+        return Response(
+            {"error": f"Too many IDs: {len(ids)}. Max is {MAX_BULK}."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # ✅ Coerce to int + drop duplicates
+    try:
+        cleaned_ids = list({int(i) for i in ids})
+    except (ValueError, TypeError):
+        return Response(
+            {"error": "'ids' must contain only integers."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # ✅ Find which exist
+    existing_qs = ListingRequest.objects.filter(pk__in=cleaned_ids)
+    existing_ids = list(existing_qs.values_list("pk", flat=True))
+    missing_ids = [i for i in cleaned_ids if i not in set(existing_ids)]
+
+    deleted_count = 0
+    try:
+        with transaction.atomic():
+            deleted_count, _ = existing_qs.delete()
+
+        return Response(
+            {
+                "message": f"Deleted {deleted_count} listing request(s).",
+                "deleted_count": deleted_count,
+                "deleted_ids": existing_ids,
+                "missing_ids": missing_ids,
+            },
+            status=status.HTTP_200_OK,
+        )
+    except Exception as exc:
+        return Response(
+            {"error": f"Failed to delete records: {exc}"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 #####################
 # Interviews
 #####################

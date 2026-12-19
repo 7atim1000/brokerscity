@@ -86,6 +86,7 @@ import EnAreas from './pages/en/Locations' ;
 import EnOwnerShip from './pages/en/Ownership'
 import EnAgentListing from './pages/en/AgentListingSummary';
 import EnListingSummary from './pages/en/ListingSummary';
+import EnListingRequest from './pages/en/ListingRequest' ;
 
 import EnArchiveOwners from './pages/en/OwnersArchive';
 
@@ -185,8 +186,6 @@ function App() {
           <Route path="calledcalls" element={<ArCalledCalls />} />
           {/* ArInterviews */}
           <Route path="interview" element={<ArInterviews />} />
-
-
           <Route path="area" element={<ArArea />} />
         </Route>
 
@@ -221,6 +220,7 @@ function App() {
           <Route path="agent-listing" element={<EnAgentListing />} />
           {/* EnListingSummary */}
           <Route path="listing-summary" element={<EnListingSummary />} />
+          <Route path="listing-request" element={<EnListingRequest />} />
 
           {/**distribution */}
           <Route path="distribution" element={<EnDistribution />} />

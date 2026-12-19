@@ -263,40 +263,47 @@ path('archive-properties/bulk-assign/', views.archive_property_bulk_assign, name
     # Listings — list endpoints
     # ------------------------------------------------------------------
 
-    # Preview / browse ALL listings (any authenticated user)
-    path('crmlistings/', views.get_all_listing, name='listing-list',),
+# Preview / browse ALL listings (any authenticated user)
+path('crmlistings/', views.get_all_listing, name='listing-list',),
 
-    # Only listings created by the logged-in user
-    path('crmlistings/my/', views.get_my_listing, name='listing-list-my', ),
+  # Only listings created by the logged-in user
+path('crmlistings/my/', views.get_my_listing, name='listing-list-my', ),
 
-    # ------------------------------------------------------------------
-    # Listings — CRUD
-    # ------------------------------------------------------------------
+# ------------------------------------------------------------------
+  # Listings — CRUD
+# ------------------------------------------------------------------
 
-    # Create (multipart / file uploads)
-    path('crmlistings/create/', views.listing_create, name='listing-create',),
+# Create (multipart / file uploads)
+path('crmlistings/create/', views.listing_create, name='listing-create',),
 
-    # Detail
-    path('crmlistings/<int:pk>/', views.listing_detail, name='listing-detail',),
+# Detail
+path('crmlistings/<int:pk>/', views.listing_detail, name='listing-detail',),
 
-    # Update (multipart / file uploads)
-    path('crmlistings/<int:pk>/update/', views.listing_update, name='listing-update', ),
+# Update (multipart / file uploads)
+path('crmlistings/<int:pk>/update/', views.listing_update, name='listing-update', ),
 
-    # Delete listing (also deletes title_deed, cover, videos, gallery files)
-    path('crmlistings/<int:pk>/delete/', views.listing_delete, name='listing-delete',),
+# Delete listing (also deletes title_deed, cover, videos, gallery files)
+path('crmlistings/<int:pk>/delete/', views.listing_delete, name='listing-delete',),
 
-    # ------------------------------------------------------------------
-    # Listing images
-    # ------------------------------------------------------------------
+# ------------------------------------------------------------------
+  # Listing images
+# ------------------------------------------------------------------
 
 # Delete a single gallery image (file + DB row)
 path('crmlisting-images/<int:pk>/delete/', views.listing_image_delete, name='listing-image-delete',),
     
-  # Listing Dashboard
-  path('listing_dashboard/', views.dashboard_all_listing, name='listing-dashboard',),
+# Listing Dashboard
+path('listing_dashboard/', views.dashboard_all_listing, name='listing-dashboard',),
 
-  # Only listings created by the logged-in user
-  path('listing_dashboard/my/', views.dashboard_my_listing, name='listing-dashboard_my', ),
+# Only listings created by the logged-in user
+path('listing_dashboard/my/', views.dashboard_my_listing, name='listing-dashboard_my', ),
+
+
+# Listing Request
+# ListingRequest — list + bulk
+path("listingrequests/", views.listing_request_list, name="listing-request-list",),
+path("listingrequests/bulk-create/", views.listing_request_bulk_create, name="listing-request-bulk-create",),
+path("listingrequests/bulk-delete/", views.listing_request_bulk_delete, name="listing-request-bulk-delete",),
 
 # Listing Agent Report Summary
 # ------------------------------------------------------------------
