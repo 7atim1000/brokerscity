@@ -49,32 +49,27 @@ const formatPricePdf = (a) => {
    ✅ New header: Broker City Properties + Listing Department - Availabilities
 ============================================================ */
 const PdfRenderTarget = ({ rows, generatedAt, refCallback }) => {
-    // ✅ Detect whether EVERY row has an empty value for a given column.
-    //    If so, that column is dropped from the PDF so the table uses the
-    //    full page width more effectively.
-    const hasHandover = rows.some(
-        (r) => String(r.Handover ?? "").trim() !== ""
-    );
-    const hasStatus = rows.some(
-        (r) => String(r.Property_status ?? "").trim() !== ""
-    );
+    // ✅ A column is dropped from the PDF when EVERY selected row has an
+    //    empty value for it (Title, Type, Bedrooms, Size, Price, Handover, Status).
+    //    Reference is always kept and is always the first column.
+    const hasValue = (key) =>
+        rows.some((r) => String(r[key] ?? "").trim() !== "");
 
-    // ✅ Column definitions — filter out the empty ones
-    const columns = [
-        { key: "Reference", label: "Reference", width: 150, align: "center" },
-        { key: "Title",     label: "Title",     width: 300, align: "left"   },
-        { key: "Type",      label: "Type",      width: 130, align: "center" },
-        { key: "Bedrooms",  label: "Bedrooms",  width: 100, align: "center" },
-        { key: "Size_sqft", label: "Size (sqft)", width: 120, align: "center" },
-        { key: "Price",     label: "Price",     width: 140, align: "center", isPrice: true },
-        { key: "Currency",  label: "Currency",  width: 90,  align: "center" },
-        ...(hasHandover
-            ? [{ key: "Handover", label: "Handover", width: 120, align: "center" }]
-            : []),
-        ...(hasStatus
-            ? [{ key: "Property_status", label: "Status", width: 130, align: "center" }]
-            : []),
+    const allColumns = [
+        { key: "Reference",       label: "Reference",   width: 150, align: "center", always: true },
+        { key: "Title",           label: "Title",       width: 300, align: "left"   },
+        { key: "Type",            label: "Type",        width: 130, align: "center" },
+        { key: "Bedrooms",        label: "Bedrooms",    width: 100, align: "center" },
+        { key: "Size_sqft",       label: "Size (sqft)", width: 120, align: "center" },
+        { key: "Price",           label: "Price",       width: 140, align: "center", isPrice: true },
+        { key: "Currency",        label: "Currency",    width: 90,  align: "center", dependsOn: "Price" },
+        { key: "Handover",        label: "Handover",    width: 120, align: "center" },
+        { key: "Property_status", label: "Status",      width: 130, align: "center" },
     ];
+
+    const columns = allColumns.filter((c) =>
+        c.always ? true : hasValue(c.dependsOn || c.key)
+    );
 
     // ✅ Normalize widths so the table always fills 100% of the printable area
     const totalColsWidth = columns.reduce((sum, c) => sum + c.width, 0);
@@ -575,11 +570,11 @@ const ListingRequest = () => {
                     <div className="w-full md:w-auto">
                         <div className="flex items-center gap-3">
                             <span className="w-1.5 h-7 sm:h-8 rounded-full bg-[#a47d52] shrink-0" />
-                            <h1 className="text-2xl md:text-3xl font-extrabold text-[#1e3a8a] tracking-wide">
+                            <h1 className="text-3xl md:text-3xl font-extrabold text-[#1e3a8a] tracking-wide">
                                 Listing Requests
                             </h1>
                         </div>
-                        <p className="text-sm text-gray-500 mt-1.5">
+                        <p className="text-base sm:text-sm text-gray-500 mt-1.5">
                             إدارة طلبات العقارات — تحديد صفوف لتصدير PDF أو حذف جماعي
                         </p>
                     </div>
@@ -613,7 +608,7 @@ const ListingRequest = () => {
                 <div className="bg-white rounded-xl shadow-sm border border-gray-100 border-r-4 border-r-[#a47d52] p-3 sm:p-4">
                     <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center">
                         <div className="relative flex-1">
-                            <FaSearch className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm" />
+                            <FaSearch className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 text-gray-400 text-base sm:text-sm" />
                             <input
                                 type="text"
                                 value={searchTerm}
@@ -624,7 +619,7 @@ const ListingRequest = () => {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                            <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1e3a8a]/10 text-[#1e3a8a] text-sm font-extrabold whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1e3a8a]/10 text-[#1e3a8a] text-base sm:text-sm font-extrabold whitespace-nowrap">
                                 <FaCheckSquare size={12} />
                                 {selectedIds.size} محدد
                             </span>
@@ -633,7 +628,7 @@ const ListingRequest = () => {
                                 <button
                                     type="button"
                                     onClick={clearSelection}
-                                    className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-gray-100 text-gray-600 text-sm font-bold hover:bg-gray-200 transition-colors whitespace-nowrap"
+                                    className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-gray-100 text-gray-600 text-base sm:text-sm font-bold hover:bg-gray-200 transition-colors whitespace-nowrap"
                                 >
                                     <FaTimes size={11} />
                                     مسح التحديد
@@ -644,7 +639,7 @@ const ListingRequest = () => {
                                 type="button"
                                 onClick={handleDownloadPdf}
                                 disabled={isGeneratingPdf || selectedIds.size === 0}
-                                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#1e3a8a] text-white text-sm font-extrabold hover:bg-[#172554] transition-all disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shadow-sm"
+                                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#1e3a8a] text-white text-base sm:text-sm font-extrabold hover:bg-[#172554] transition-all disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shadow-sm"
                                 title={
                                     selectedIds.size === 0
                                         ? "اختر صفوفاً أولاً"
@@ -661,7 +656,7 @@ const ListingRequest = () => {
                                 type="button"
                                 onClick={() => setShowDeleteConfirm(true)}
                                 disabled={selectedIds.size === 0 || deleting}
-                                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#b91c1c] text-white text-sm font-extrabold hover:bg-[#991b1b] transition-all disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shadow-sm"
+                                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#b91c1c] text-white text-base sm:text-sm font-extrabold hover:bg-[#991b1b] transition-all disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shadow-sm"
                                 title={
                                     selectedIds.size === 0
                                         ? "اختر صفوفاً أولاً"
@@ -686,10 +681,10 @@ const ListingRequest = () => {
                     ) : filteredRows.length === 0 ? (
                         <div className="text-center py-16 sm:py-20 px-4">
                             <FaFilePdf className="mx-auto text-gray-300 mb-3" size={50} />
-                            <p className="text-gray-500 text-lg font-bold">
+                            <p className="text-gray-500 text-xl sm:text-lg font-bold">
                                 لا توجد طلبات
                             </p>
-                            <p className="text-gray-400 text-sm mt-2">
+                            <p className="text-gray-400 text-base sm:text-sm mt-2">
                                 {searchTerm
                                     ? "لا توجد نتائج مطابقة للبحث"
                                     : "اضغط على «إضافة طلبات (Bulk)» لإنشاء طلبات جديدة"}
@@ -700,7 +695,7 @@ const ListingRequest = () => {
                             <table className="w-full min-w-[1050px]">
                                 <thead className="bg-[#1e3a8a] text-white sticky top-0 z-10">
                                     <tr>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-center text-sm font-bold w-10">
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-center text-base sm:text-sm font-bold w-10">
                                             <button
                                                 type="button"
                                                 onClick={toggleSelectAll}
@@ -714,15 +709,15 @@ const ListingRequest = () => {
                                                 )}
                                             </button>
                                         </th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">#</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Reference</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Title</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Type</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Bedrooms</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Size (sqft)</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Price</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Handover</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Status</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm font-bold">#</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm font-bold">Reference</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm font-bold">Title</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm font-bold">Type</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm font-bold">Bedrooms</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm font-bold">Size (sqft)</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm font-bold">Price</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm font-bold">Handover</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm font-bold">Status</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-100">
@@ -761,33 +756,33 @@ const ListingRequest = () => {
                                                         )}
                                                     </button>
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm text-gray-700">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm text-gray-700">
                                                     {idx + 1}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-mono font-bold text-[#1e3a8a]">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm font-mono font-bold text-[#1e3a8a]">
                                                     {r.Reference || "—"}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold text-gray-800 max-w-[240px] truncate" title={r.Title || ""}>
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm font-bold text-gray-800 max-w-[300px] sm:max-w-[240px] truncate" title={r.Title || ""}>
                                                     {r.Title || "—"}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm text-gray-700">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm text-gray-700">
                                                     {r.Type || "—"}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm text-gray-700">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm text-gray-700">
                                                     {r.Bedrooms || "—"}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm text-gray-700">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm text-gray-700">
                                                     {r.Size_sqft || "—"}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-extrabold text-[#1e3a8a]" dir="ltr">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm font-extrabold text-[#1e3a8a]" dir="ltr">
                                                     {formatAmount(r.Price)}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm text-gray-700">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm text-gray-700">
                                                     {r.Handover || "—"}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-base sm:text-sm">
                                                     {r.Property_status ? (
-                                                        <span className="inline-flex px-2.5 py-1 rounded-md bg-[#1e3a8a]/10 text-[#1e3a8a] text-[13px] sm:text-xs font-bold whitespace-nowrap">
+                                                        <span className="inline-flex px-2.5 py-1 rounded-md bg-[#1e3a8a]/10 text-[#1e3a8a] text-sm sm:text-xs font-bold whitespace-nowrap">
                                                             {r.Property_status}
                                                         </span>
                                                     ) : (
@@ -803,7 +798,7 @@ const ListingRequest = () => {
                     )}
 
                     {!loading && filteredRows.length > 0 && (
-                        <div className="px-3 sm:px-5 py-3 sm:py-4 border-t border-gray-200 flex flex-wrap justify-between items-center gap-2 text-sm text-gray-600">
+                        <div className="px-3 sm:px-5 py-3 sm:py-4 border-t border-gray-200 flex flex-wrap justify-between items-center gap-2 text-base sm:text-sm text-gray-600">
                             <span>
                                 عرض <b className="text-[#1e3a8a]">{filteredRows.length}</b> من إجمالي{" "}
                                 <b className="text-[#1e3a8a]">{rows.length}</b> طلب
@@ -843,10 +838,10 @@ const ListingRequest = () => {
                                 <FaExclamationTriangle className="text-red-600" size={20} />
                             </div>
                             <div className="min-w-0">
-                                <h3 className="text-lg font-bold text-gray-800">
+                                <h3 className="text-xl sm:text-lg font-bold text-gray-800">
                                     تأكيد الحذف الجماعي
                                 </h3>
-                                <p className="text-[13px] sm:text-xs text-gray-500">
+                                <p className="text-sm sm:text-xs text-gray-500">
                                     سيتم حذف الطلبات المحددة نهائياً
                                 </p>
                             </div>
