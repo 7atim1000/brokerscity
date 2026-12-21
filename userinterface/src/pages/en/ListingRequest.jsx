@@ -575,11 +575,11 @@ const ListingRequest = () => {
                     <div className="w-full md:w-auto">
                         <div className="flex items-center gap-3">
                             <span className="w-1.5 h-7 sm:h-8 rounded-full bg-[#a47d52] shrink-0" />
-                            <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-[#1e3a8a] tracking-wide">
+                            <h1 className="text-2xl md:text-3xl font-extrabold text-[#1e3a8a] tracking-wide">
                                 Listing Requests
                             </h1>
                         </div>
-                        <p className="text-xs sm:text-sm text-gray-500 mt-1.5">
+                        <p className="text-sm text-gray-500 mt-1.5">
                             إدارة طلبات العقارات — تحديد صفوف لتصدير PDF أو حذف جماعي
                         </p>
                     </div>
@@ -589,7 +589,7 @@ const ListingRequest = () => {
                             type="button"
                             onClick={() => setShowAddModal(true)}
                             disabled={loading}
-                            className="flex items-center justify-center gap-2 bg-[#1e3a8a] text-white px-5 sm:px-6 py-2.5 sm:py-3 rounded-lg font-extrabold text-sm hover:bg-[#172554] transition-all shadow-sm disabled:opacity-50 w-full sm:w-auto"
+                            className="flex items-center justify-center gap-2 bg-[#1e3a8a] text-white px-5 sm:px-6 py-2.5 sm:py-3 rounded-lg font-extrabold text-base sm:text-sm hover:bg-[#172554] transition-all shadow-sm disabled:opacity-50 w-full sm:w-auto"
                         >
                             <FaPlus size={14} />
                             إضافة طلبات (Bulk)
@@ -598,7 +598,7 @@ const ListingRequest = () => {
                             type="button"
                             onClick={fetchRows}
                             disabled={loading}
-                            className="flex items-center justify-center gap-2 bg-gray-100 text-gray-600 px-4 sm:px-5 py-2.5 sm:py-3 rounded-lg font-extrabold text-sm hover:bg-gray-200 transition-all disabled:opacity-50 w-full sm:w-auto"
+                            className="flex items-center justify-center gap-2 bg-gray-100 text-gray-600 px-4 sm:px-5 py-2.5 sm:py-3 rounded-lg font-extrabold text-base sm:text-sm hover:bg-gray-200 transition-all disabled:opacity-50 w-full sm:w-auto"
                             title="تحديث"
                         >
                             <FaSyncAlt size={14} className={loading ? "animate-spin" : ""} />
@@ -619,12 +619,12 @@ const ListingRequest = () => {
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                                 placeholder="بحث بـ Reference أو Title أو Type أو Handover..."
-                                className="w-full pr-9 sm:pr-10 pl-3 sm:pl-4 py-2.5 sm:py-3 rounded-lg border border-gray-300 border-r-4 border-r-[#a47d52] focus:outline-none focus:ring-2 focus:ring-[#1e3a8a] focus:border-[#1e3a8a] bg-white text-sm text-right"
+                                className="w-full pr-9 sm:pr-10 pl-3 sm:pl-4 py-2.5 sm:py-3 rounded-lg border border-gray-300 border-r-4 border-r-[#a47d52] focus:outline-none focus:ring-2 focus:ring-[#1e3a8a] focus:border-[#1e3a8a] bg-white text-base sm:text-sm text-right"
                             />
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                            <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1e3a8a]/10 text-[#1e3a8a] text-xs sm:text-sm font-extrabold whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1e3a8a]/10 text-[#1e3a8a] text-sm font-extrabold whitespace-nowrap">
                                 <FaCheckSquare size={12} />
                                 {selectedIds.size} محدد
                             </span>
@@ -633,7 +633,7 @@ const ListingRequest = () => {
                                 <button
                                     type="button"
                                     onClick={clearSelection}
-                                    className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-gray-100 text-gray-600 text-xs sm:text-sm font-bold hover:bg-gray-200 transition-colors whitespace-nowrap"
+                                    className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-gray-100 text-gray-600 text-sm font-bold hover:bg-gray-200 transition-colors whitespace-nowrap"
                                 >
                                     <FaTimes size={11} />
                                     مسح التحديد
@@ -644,7 +644,7 @@ const ListingRequest = () => {
                                 type="button"
                                 onClick={handleDownloadPdf}
                                 disabled={isGeneratingPdf || selectedIds.size === 0}
-                                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#1e3a8a] text-white text-xs sm:text-sm font-extrabold hover:bg-[#172554] transition-all disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shadow-sm"
+                                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#1e3a8a] text-white text-sm font-extrabold hover:bg-[#172554] transition-all disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shadow-sm"
                                 title={
                                     selectedIds.size === 0
                                         ? "اختر صفوفاً أولاً"
@@ -661,7 +661,7 @@ const ListingRequest = () => {
                                 type="button"
                                 onClick={() => setShowDeleteConfirm(true)}
                                 disabled={selectedIds.size === 0 || deleting}
-                                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#b91c1c] text-white text-xs sm:text-sm font-extrabold hover:bg-[#991b1b] transition-all disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shadow-sm"
+                                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#b91c1c] text-white text-sm font-extrabold hover:bg-[#991b1b] transition-all disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shadow-sm"
                                 title={
                                     selectedIds.size === 0
                                         ? "اختر صفوفاً أولاً"
@@ -686,10 +686,10 @@ const ListingRequest = () => {
                     ) : filteredRows.length === 0 ? (
                         <div className="text-center py-16 sm:py-20 px-4">
                             <FaFilePdf className="mx-auto text-gray-300 mb-3" size={50} />
-                            <p className="text-gray-500 text-base sm:text-lg font-bold">
+                            <p className="text-gray-500 text-lg font-bold">
                                 لا توجد طلبات
                             </p>
-                            <p className="text-gray-400 text-xs sm:text-sm mt-2">
+                            <p className="text-gray-400 text-sm mt-2">
                                 {searchTerm
                                     ? "لا توجد نتائج مطابقة للبحث"
                                     : "اضغط على «إضافة طلبات (Bulk)» لإنشاء طلبات جديدة"}
@@ -700,7 +700,7 @@ const ListingRequest = () => {
                             <table className="w-full min-w-[1050px]">
                                 <thead className="bg-[#1e3a8a] text-white sticky top-0 z-10">
                                     <tr>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-center text-xs sm:text-sm font-bold w-10">
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-center text-sm font-bold w-10">
                                             <button
                                                 type="button"
                                                 onClick={toggleSelectAll}
@@ -714,15 +714,15 @@ const ListingRequest = () => {
                                                 )}
                                             </button>
                                         </th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm font-bold">#</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm font-bold">Reference</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm font-bold">Title</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm font-bold">Type</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm font-bold">Bedrooms</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm font-bold">Size (sqft)</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm font-bold">Price</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm font-bold">Handover</th>
-                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm font-bold">Status</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">#</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Reference</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Title</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Type</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Bedrooms</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Size (sqft)</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Price</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Handover</th>
+                                        <th className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold">Status</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-100">
@@ -761,33 +761,33 @@ const ListingRequest = () => {
                                                         )}
                                                     </button>
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm text-gray-700">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm text-gray-700">
                                                     {idx + 1}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm font-mono font-bold text-[#1e3a8a]">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-mono font-bold text-[#1e3a8a]">
                                                     {r.Reference || "—"}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm font-bold text-gray-800 max-w-[240px] truncate" title={r.Title || ""}>
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-bold text-gray-800 max-w-[240px] truncate" title={r.Title || ""}>
                                                     {r.Title || "—"}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm text-gray-700">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm text-gray-700">
                                                     {r.Type || "—"}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm text-gray-700">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm text-gray-700">
                                                     {r.Bedrooms || "—"}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm text-gray-700">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm text-gray-700">
                                                     {r.Size_sqft || "—"}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm font-extrabold text-[#1e3a8a]" dir="ltr">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm font-extrabold text-[#1e3a8a]" dir="ltr">
                                                     {formatAmount(r.Price)}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm text-gray-700">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm text-gray-700">
                                                     {r.Handover || "—"}
                                                 </td>
-                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-xs sm:text-sm">
+                                                <td className="px-3 sm:px-4 py-3 sm:py-4 text-right text-sm">
                                                     {r.Property_status ? (
-                                                        <span className="inline-flex px-2.5 py-1 rounded-md bg-[#1e3a8a]/10 text-[#1e3a8a] text-[11px] sm:text-xs font-bold whitespace-nowrap">
+                                                        <span className="inline-flex px-2.5 py-1 rounded-md bg-[#1e3a8a]/10 text-[#1e3a8a] text-[13px] sm:text-xs font-bold whitespace-nowrap">
                                                             {r.Property_status}
                                                         </span>
                                                     ) : (
@@ -803,7 +803,7 @@ const ListingRequest = () => {
                     )}
 
                     {!loading && filteredRows.length > 0 && (
-                        <div className="px-3 sm:px-5 py-3 sm:py-4 border-t border-gray-200 flex flex-wrap justify-between items-center gap-2 text-xs sm:text-sm text-gray-600">
+                        <div className="px-3 sm:px-5 py-3 sm:py-4 border-t border-gray-200 flex flex-wrap justify-between items-center gap-2 text-sm text-gray-600">
                             <span>
                                 عرض <b className="text-[#1e3a8a]">{filteredRows.length}</b> من إجمالي{" "}
                                 <b className="text-[#1e3a8a]">{rows.length}</b> طلب
@@ -843,16 +843,16 @@ const ListingRequest = () => {
                                 <FaExclamationTriangle className="text-red-600" size={20} />
                             </div>
                             <div className="min-w-0">
-                                <h3 className="text-base sm:text-lg font-bold text-gray-800">
+                                <h3 className="text-lg font-bold text-gray-800">
                                     تأكيد الحذف الجماعي
                                 </h3>
-                                <p className="text-[11px] sm:text-xs text-gray-500">
+                                <p className="text-[13px] sm:text-xs text-gray-500">
                                     سيتم حذف الطلبات المحددة نهائياً
                                 </p>
                             </div>
                         </div>
                         <div className="px-4 sm:px-5 py-4 sm:py-5">
-                            <p className="text-sm text-gray-700 leading-7">
+                            <p className="text-base sm:text-sm text-gray-700 leading-7">
                                 هل أنت متأكد من حذف{" "}
                                 <span className="font-extrabold text-red-600">
                                     {selectedIds.size}
@@ -865,7 +865,7 @@ const ListingRequest = () => {
                                 type="button"
                                 disabled={deleting}
                                 onClick={() => setShowDeleteConfirm(false)}
-                                className="w-full sm:w-auto px-4 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-bold hover:bg-gray-100 transition-colors disabled:opacity-50"
+                                className="w-full sm:w-auto px-4 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-700 text-base sm:text-sm font-bold hover:bg-gray-100 transition-colors disabled:opacity-50"
                             >
                                 إلغاء
                             </button>
@@ -873,7 +873,7 @@ const ListingRequest = () => {
                                 type="button"
                                 disabled={deleting}
                                 onClick={handleBulkDelete}
-                                className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#b91c1c] text-white text-sm font-extrabold hover:bg-[#991b1b] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                                className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#b91c1c] text-white text-base sm:text-sm font-extrabold hover:bg-[#991b1b] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                             >
                                 <FaTrash size={12} />
                                 {deleting ? "جاري الحذف..." : "تأكيد الحذف"}
