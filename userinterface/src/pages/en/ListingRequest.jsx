@@ -34,9 +34,66 @@ const formatAmount = (a) => {
 /* ============================================================
    PDF Render Target (hidden — only checked rows included)
    ✅ rows are pre-sorted by Price ascending
-   ✅ designed to fit one page per group of rows
+   ✅ Handover / Status columns auto-hide when empty
+   ✅ New header: Broker City Properties + Listing Department - Availabilities
 ============================================================ */
 const PdfRenderTarget = ({ rows, generatedAt, refCallback }) => {
+    // ✅ Detect whether EVERY row has an empty value for a given column.
+    //    If so, that column is dropped from the PDF so the table uses the
+    //    full page width more effectively.
+    const hasHandover = rows.some(
+        (r) => String(r.Handover ?? "").trim() !== ""
+    );
+    const hasStatus = rows.some(
+        (r) => String(r.Property_status ?? "").trim() !== ""
+    );
+
+    // ✅ Column definitions — filter out the empty ones
+    const columns = [
+        { key: "__index", label: "#",           width: 60,  align: "center" },
+        { key: "Reference", label: "Reference", width: 150, align: "center" },
+        { key: "Title",     label: "Title",     width: 300, align: "left"   },
+        { key: "Type",      label: "Type",      width: 130, align: "center" },
+        { key: "Bedrooms",  label: "Bedrooms",  width: 100, align: "center" },
+        { key: "Size_sqft", label: "Size (sqft)", width: 120, align: "center" },
+        { key: "Price",     label: "Price",     width: 140, align: "center", isPrice: true },
+        ...(hasHandover
+            ? [{ key: "Handover", label: "Handover", width: 120, align: "center" }]
+            : []),
+        ...(hasStatus
+            ? [{ key: "Property_status", label: "Status", width: 130, align: "center" }]
+            : []),
+    ];
+
+    // ✅ Normalize widths so the table always fills 100% of the printable area
+    const totalColsWidth = columns.reduce((sum, c) => sum + c.width, 0);
+    const normalizeWidth = (w) => `${(w / totalColsWidth) * 100}%`;
+
+    const renderCell = (r, idx, col) => {
+        switch (col.key) {
+            case "__index":
+                return idx + 1;
+            case "Price":
+                return formatAmount(r.Price);
+            case "Title":
+                return r.Title || "—";
+            case "Reference":
+                return r.Reference || "—";
+            case "Type":
+                return r.Type || "—";
+            case "Bedrooms":
+                return r.Bedrooms || "—";
+            case "Size_sqft":
+                return r.Size_sqft || "—";
+            case "Handover":
+                return r.Handover || "—";
+            case "Property_status":
+                return r.Property_status || "—";
+            default:
+                return r[col.key] || "—";
+        }
+    };
+
     return (
         <div
             ref={refCallback}
@@ -66,11 +123,28 @@ const PdfRenderTarget = ({ rows, generatedAt, refCallback }) => {
                 />
             </div>
 
-            {/* Title */}
+            {/* ✅ NEW Header — two lines */}
             <div style={{ textAlign: "center", marginBottom: "20px", marginTop: "-85px" }}>
-                <h1 style={{ fontSize: "23px", fontWeight: "bold", margin: 0, color: "#1e3a8a" }}>
-                    Listing Requests Report
+                <h1
+                    style={{
+                        fontSize: "23px",
+                        fontWeight: "bold",
+                        margin: 0,
+                        color: "#1e3a8a",
+                    }}
+                >
+                    Broker City Properties
                 </h1>
+                <p
+                    style={{
+                        fontSize: "15px",
+                        fontWeight: "600",
+                        margin: "6px 0 0 0",
+                        color: "#374151",
+                    }}
+                >
+                    Listing Department - Availabilities
+                </p>
             </div>
 
             {/* Meta */}
@@ -100,44 +174,40 @@ const PdfRenderTarget = ({ rows, generatedAt, refCallback }) => {
                 }}
             >
                 <colgroup>
-                    <col style={{ width: "60px" }} />
-                    <col style={{ width: "140px" }} />
-                    <col style={{ width: "220px" }} />
-                    <col style={{ width: "110px" }} />
-                    <col style={{ width: "90px" }} />
-                    <col style={{ width: "100px" }} />
-                    <col style={{ width: "120px" }} />
-                    <col style={{ width: "100px" }} />
-                    <col style={{ width: "110px" }} />
+                    {columns.map((c) => (
+                        <col key={c.key} style={{ width: normalizeWidth(c.width) }} />
+                    ))}
                 </colgroup>
                 <thead>
                     <tr style={{ backgroundColor: "#1e3a8a" }}>
-                        <th style={thPdf}><div className="text-white text-center pb-2">#</div></th>
-                        <th style={thPdf}><div className="text-white text-center pb-2">Reference</div></th>
-                        <th style={thPdf}><div className="text-white text-center pb-2">Title</div></th>
-                        <th style={thPdf}><div className="text-white text-center pb-2">Type</div></th>
-                        <th style={thPdf}><div className="text-white text-center pb-2">Bedrooms</div></th>
-                        <th style={thPdf}><div className="text-white text-center pb-2">Size (sqft)</div></th>
-                        <th style={thPdf}><div className="text-white text-center pb-2">Price</div></th>
-                        <th style={thPdf}><div className="text-white text-center pb-2">Handover</div></th>
-                        <th style={thPdf}><div className="text-white text-center pb-2">Status</div></th>
+                        {columns.map((c) => (
+                            <th key={c.key} style={thPdf}>
+                                <div className="text-white text-center pb-2">
+                                    {c.label}
+                                </div>
+                            </th>
+                        ))}
                     </tr>
                 </thead>
                 <tbody>
                     {rows.map((r, idx) => (
                         <tr
                             key={r.id ?? idx}
-                            style={{ backgroundColor: idx % 2 === 0 ? "#FFFFFF" : "#F9FAFB" }}
+                            style={{
+                                backgroundColor: idx % 2 === 0 ? "#FFFFFF" : "#F9FAFB",
+                            }}
                         >
-                            <td style={tdPdf}>{idx + 1}</td>
-                            <td style={tdPdf}>{r.Reference || "—"}</td>
-                            <td style={{ ...tdPdf, textAlign: "left" }}>{r.Title || "—"}</td>
-                            <td style={tdPdf}>{r.Type || "—"}</td>
-                            <td style={tdPdf}>{r.Bedrooms || "—"}</td>
-                            <td style={tdPdf}>{r.Size_sqft || "—"}</td>
-                            <td style={tdPdf}>{formatAmount(r.Price)}</td>
-                            <td style={tdPdf}>{r.Handover || "—"}</td>
-                            <td style={tdPdf}>{r.Property_status || "—"}</td>
+                            {columns.map((c) => (
+                                <td
+                                    key={c.key}
+                                    style={{
+                                        ...tdPdf,
+                                        textAlign: c.align === "left" ? "left" : "center",
+                                    }}
+                                >
+                                    {renderCell(r, idx, c)}
+                                </td>
+                            ))}
                         </tr>
                     ))}
                 </tbody>
@@ -342,6 +412,8 @@ const ListingRequest = () => {
        PDF EXPORT — only checked rows
        ✅ rows are sorted by Price ascending (min → max)
        ✅ paginated one A4-landscape page at a time
+       ✅ Handover / Status columns hidden when empty for ALL rows
+       ✅ New header text
     -------------------------------------------------------- */
     const handleDownloadPdf = async () => {
         if (selectedIds.size === 0) {
@@ -357,7 +429,6 @@ const ListingRequest = () => {
             const selectedRows = rows.filter((r) => selectedIds.has(r.id));
 
             // 2) ✅ Sort by Price ascending (min → max)
-            //    Treat missing / non-numeric Price as +Infinity so they go last.
             const sortedRows = [...selectedRows].sort((a, b) => {
                 const pa = Number(a.Price);
                 const pb = Number(b.Price);
@@ -368,18 +439,17 @@ const ListingRequest = () => {
 
             setPdfRows(sortedRows);
 
-            // Wait for React to render the hidden PDF target + fonts to load
+            // Wait for React to render the hidden PDF target + fonts
             await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
             if (document.fonts?.ready) await document.fonts.ready;
 
             const node = pdfRef.current;
             if (!node) throw new Error("PDF template not mounted");
 
-            // 3) Measure the PDF target so we can slice it into pages cleanly
-            const pdfWidthPx = 1123; // design width from PdfRenderTarget
+            // 3) Measure the PDF target
+            const pdfWidthPx = 1123;
             const pdfHeightPx = node.scrollHeight;
-
-            const scale = 2.5; // balance between quality and file size
+            const scale = 2.5;
 
             // Capture the full table once
             const fullCanvas = await html2canvas(node, {
@@ -402,15 +472,13 @@ const ListingRequest = () => {
             const pageW = doc.internal.pageSize.getWidth();
             const pageH = doc.internal.pageSize.getHeight();
 
-            // CSS pixels → mm ratios: full image width maps to `pageW`
             const pxToMmX = pageW / fullCanvas.width;
-            const pxToMmY = pxToMmX; // uniform scale
+            const pxToMmY = pxToMmX;
 
             const pageHeightPx = Math.floor(pageH / pxToMmY);
             const totalPages = Math.ceil(fullCanvas.height / pageHeightPx);
 
-            // 5) Slice the canvas into per-page images (separate page per slice)
-            let lastPageImg = null;
+            // 5) Slice into per-page images
             for (let p = 0; p < totalPages; p++) {
                 const srcY = p * pageHeightPx;
                 const srcH = Math.min(pageHeightPx, fullCanvas.height - srcY);
@@ -456,8 +524,6 @@ const ListingRequest = () => {
                     pageH - 5,
                     { align: "center" }
                 );
-
-                lastPageImg = sliceImgData;
             }
 
             // 6) Save
@@ -835,17 +901,22 @@ export default ListingRequest;
 // const BASE = import.meta.env.VITE_DJANGO_BASE_URL;
 
 // /* ============================================================
+//    Helpers
+// ============================================================ */
+// const formatAmount = (a) => {
+//     const n = Number(a || 0);
+//     return n.toLocaleString("en-US", {
+//         minimumFractionDigits: 2,
+//         maximumFractionDigits: 2,
+//     });
+// };
+
+// /* ============================================================
 //    PDF Render Target (hidden — only checked rows included)
+//    ✅ rows are pre-sorted by Price ascending
+//    ✅ designed to fit one page per group of rows
 // ============================================================ */
 // const PdfRenderTarget = ({ rows, generatedAt, refCallback }) => {
-//     const formatAmount = (a) => {
-//         const n = Number(a || 0);
-//         return n.toLocaleString("en-US", {
-//             minimumFractionDigits: 2,
-//             maximumFractionDigits: 2,
-//         });
-//     };
-
 //     return (
 //         <div
 //             ref={refCallback}
@@ -853,7 +924,7 @@ export default ListingRequest;
 //             lang="en"
 //             data-pdf-root="true"
 //             style={{
-//                 width: "1123px",
+//                 width: "1123px", // A4 Landscape @ 96dpi
 //                 padding: "15px 50px 40px 50px",
 //                 background: "#ffffff",
 //                 boxSizing: "border-box",
@@ -891,6 +962,10 @@ export default ListingRequest;
 //                 <div style={{ display: "flex" }}>
 //                     <span style={{ fontWeight: "bold", width: "150px" }}>Total Rows</span>
 //                     <span>{rows.length}</span>
+//                 </div>
+//                 <div style={{ display: "flex" }}>
+//                     <span style={{ fontWeight: "bold", width: "150px" }}>Sorted By</span>
+//                     <span>Price (Min → Max)</span>
 //                 </div>
 //             </div>
 
@@ -1032,7 +1107,6 @@ export default ListingRequest;
 //             if (!res.ok) throw new Error("Failed to fetch");
 //             const data = await res.json();
 
-//             // Expect { count, results: [...] } per our view, but be defensive
 //             const list = Array.isArray(data)
 //                 ? data
 //                 : Array.isArray(data?.results)
@@ -1040,7 +1114,7 @@ export default ListingRequest;
 //                 : [];
 
 //             setRows(list);
-//             setSelectedIds(new Set()); // clear selection on refresh
+//             setSelectedIds(new Set());
 //         } catch (err) {
 //             console.error(err);
 //             toast.error("❌ تعذر تحميل الطلبات");
@@ -1146,6 +1220,8 @@ export default ListingRequest;
 
 //     /* --------------------------------------------------------
 //        PDF EXPORT — only checked rows
+//        ✅ rows are sorted by Price ascending (min → max)
+//        ✅ paginated one A4-landscape page at a time
 //     -------------------------------------------------------- */
 //     const handleDownloadPdf = async () => {
 //         if (selectedIds.size === 0) {
@@ -1157,27 +1233,45 @@ export default ListingRequest;
 //         setIsGeneratingPdf(true);
 
 //         try {
-//             // Snapshot the selected rows for rendering
+//             // 1) Snapshot the selected rows
 //             const selectedRows = rows.filter((r) => selectedIds.has(r.id));
-//             setPdfRows(selectedRows);
 
-//             // Wait for React to render + fonts to load
+//             // 2) ✅ Sort by Price ascending (min → max)
+//             //    Treat missing / non-numeric Price as +Infinity so they go last.
+//             const sortedRows = [...selectedRows].sort((a, b) => {
+//                 const pa = Number(a.Price);
+//                 const pb = Number(b.Price);
+//                 const va = Number.isFinite(pa) ? pa : Number.POSITIVE_INFINITY;
+//                 const vb = Number.isFinite(pb) ? pb : Number.POSITIVE_INFINITY;
+//                 return va - vb;
+//             });
+
+//             setPdfRows(sortedRows);
+
+//             // Wait for React to render the hidden PDF target + fonts to load
 //             await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 //             if (document.fonts?.ready) await document.fonts.ready;
 
 //             const node = pdfRef.current;
 //             if (!node) throw new Error("PDF template not mounted");
 
-//             const scale = 3.0;
-//             const canvas = await html2canvas(node, {
+//             // 3) Measure the PDF target so we can slice it into pages cleanly
+//             const pdfWidthPx = 1123; // design width from PdfRenderTarget
+//             const pdfHeightPx = node.scrollHeight;
+
+//             const scale = 2.5; // balance between quality and file size
+
+//             // Capture the full table once
+//             const fullCanvas = await html2canvas(node, {
 //                 scale,
 //                 useCORS: true,
 //                 backgroundColor: "#ffffff",
 //                 logging: false,
-//                 windowWidth: node.scrollWidth,
-//                 windowHeight: node.scrollHeight,
+//                 windowWidth: pdfWidthPx,
+//                 windowHeight: pdfHeightPx,
 //             });
 
+//             // 4) Create the PDF (A4 landscape)
 //             const doc = new jsPDF({
 //                 orientation: "landscape",
 //                 unit: "mm",
@@ -1187,35 +1281,68 @@ export default ListingRequest;
 
 //             const pageW = doc.internal.pageSize.getWidth();
 //             const pageH = doc.internal.pageSize.getHeight();
-//             const imgData = canvas.toDataURL("image/jpeg", 0.95);
 
-//             const imgHeightInMm = (canvas.height * pageW) / canvas.width;
-//             let heightLeft = imgHeightInMm;
-//             let position = 0;
+//             // CSS pixels → mm ratios: full image width maps to `pageW`
+//             const pxToMmX = pageW / fullCanvas.width;
+//             const pxToMmY = pxToMmX; // uniform scale
 
-//             // Page 1
-//             doc.addImage(imgData, "JPEG", 0, position, pageW, imgHeightInMm, undefined, "FAST");
-//             doc.setFont("helvetica", "bold");
-//             doc.setFontSize(7.5);
-//             doc.setTextColor(30, 58, 138);
-//             doc.text("BROKER CITY PROPERTIES", pageW / 2, pageH - 5, { align: "center" });
+//             const pageHeightPx = Math.floor(pageH / pxToMmY);
+//             const totalPages = Math.ceil(fullCanvas.height / pageHeightPx);
 
-//             heightLeft -= pageH;
+//             // 5) Slice the canvas into per-page images (separate page per slice)
+//             let lastPageImg = null;
+//             for (let p = 0; p < totalPages; p++) {
+//                 const srcY = p * pageHeightPx;
+//                 const srcH = Math.min(pageHeightPx, fullCanvas.height - srcY);
+//                 if (srcH <= 0) break;
 
-//             // Additional pages
-//             while (heightLeft > 0) {
-//                 position = heightLeft - imgHeightInMm;
-//                 doc.addPage();
-//                 doc.addImage(imgData, "JPEG", 0, position, pageW, imgHeightInMm, undefined, "FAST");
+//                 const sliceCanvas = document.createElement("canvas");
+//                 sliceCanvas.width = fullCanvas.width;
+//                 sliceCanvas.height = srcH;
+//                 const ctx = sliceCanvas.getContext("2d");
+//                 ctx.drawImage(
+//                     fullCanvas,
+//                     0,
+//                     srcY,
+//                     fullCanvas.width,
+//                     srcH,
+//                     0,
+//                     0,
+//                     fullCanvas.width,
+//                     srcH
+//                 );
+
+//                 const sliceImgData = sliceCanvas.toDataURL("image/jpeg", 0.95);
+
+//                 if (p > 0) doc.addPage();
+//                 doc.addImage(
+//                     sliceImgData,
+//                     "JPEG",
+//                     0,
+//                     0,
+//                     pageW,
+//                     srcH * pxToMmY,
+//                     undefined,
+//                     "FAST"
+//                 );
+
+//                 // Footer on every page
 //                 doc.setFont("helvetica", "bold");
 //                 doc.setFontSize(7.5);
 //                 doc.setTextColor(30, 58, 138);
-//                 doc.text("BROKER CITY PROPERTIES", pageW / 2, pageH - 5, { align: "center" });
-//                 heightLeft -= pageH;
+//                 doc.text(
+//                     `BROKER CITY PROPERTIES — Page ${p + 1} of ${totalPages}`,
+//                     pageW / 2,
+//                     pageH - 5,
+//                     { align: "center" }
+//                 );
+
+//                 lastPageImg = sliceImgData;
 //             }
 
+//             // 6) Save
 //             doc.save(`Listing_Requests_${new Date().toISOString().slice(0, 10)}.pdf`);
-//             toast.success(`✅ تم تحميل PDF (${selectedRows.length} صف)`);
+//             toast.success(`✅ تم تحميل PDF (${sortedRows.length} صف)`);
 //         } catch (err) {
 //             console.error("PDF error:", err);
 //             toast.error("❌ تعذر إنشاء ملف PDF");
@@ -1224,17 +1351,6 @@ export default ListingRequest;
 //             isGeneratingRef.current = false;
 //             setIsGeneratingPdf(false);
 //         }
-//     };
-
-//     /* --------------------------------------------------------
-//        FORMATTERS
-//     -------------------------------------------------------- */
-//     const formatAmount = (a) => {
-//         const n = Number(a || 0);
-//         return n.toLocaleString("en-US", {
-//             minimumFractionDigits: 2,
-//             maximumFractionDigits: 2,
-//         });
 //     };
 
 //     /* ============================================================
@@ -1250,7 +1366,6 @@ export default ListingRequest;
 //             {/* ================= HEADER ================= */}
 //             <div className="max-w-7xl mx-auto mb-5 sm:mb-6 md:mb-8 bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">
 //                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-//                     {/* Title */}
 //                     <div className="w-full md:w-auto">
 //                         <div className="flex items-center gap-3">
 //                             <span className="w-1.5 h-7 sm:h-8 rounded-full bg-[#a47d52] shrink-0" />
@@ -1263,7 +1378,6 @@ export default ListingRequest;
 //                         </p>
 //                     </div>
 
-//                     {/* Actions */}
 //                     <div className="w-full md:w-auto flex flex-col sm:flex-row gap-2 sm:gap-3">
 //                         <button
 //                             type="button"
@@ -1292,7 +1406,6 @@ export default ListingRequest;
 //             <div className="max-w-7xl mx-auto mb-4 sm:mb-5">
 //                 <div className="bg-white rounded-xl shadow-sm border border-gray-100 border-r-4 border-r-[#a47d52] p-3 sm:p-4">
 //                     <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center">
-//                         {/* Search */}
 //                         <div className="relative flex-1">
 //                             <FaSearch className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm" />
 //                             <input
@@ -1304,7 +1417,6 @@ export default ListingRequest;
 //                             />
 //                         </div>
 
-//                         {/* Selection info + actions */}
 //                         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
 //                             <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1e3a8a]/10 text-[#1e3a8a] text-xs sm:text-sm font-extrabold whitespace-nowrap">
 //                                 <FaCheckSquare size={12} />
@@ -1322,7 +1434,6 @@ export default ListingRequest;
 //                                 </button>
 //                             )}
 
-//                             {/* PDF — only enabled when rows are selected */}
 //                             <button
 //                                 type="button"
 //                                 onClick={handleDownloadPdf}
@@ -1331,7 +1442,7 @@ export default ListingRequest;
 //                                 title={
 //                                     selectedIds.size === 0
 //                                         ? "اختر صفوفاً أولاً"
-//                                         : "تصدير الصفوف المحددة إلى PDF"
+//                                         : "تصدير الصفوف المحددة إلى PDF (مرتبة بالسعر)"
 //                                 }
 //                             >
 //                                 <FaFilePdf size={13} />
@@ -1340,7 +1451,6 @@ export default ListingRequest;
 //                                     : `PDF (${selectedIds.size})`}
 //                             </button>
 
-//                             {/* Bulk delete */}
 //                             <button
 //                                 type="button"
 //                                 onClick={() => setShowDeleteConfirm(true)}
@@ -1486,7 +1596,6 @@ export default ListingRequest;
 //                         </div>
 //                     )}
 
-//                     {/* Footer summary */}
 //                     {!loading && filteredRows.length > 0 && (
 //                         <div className="px-3 sm:px-5 py-3 sm:py-4 border-t border-gray-200 flex flex-wrap justify-between items-center gap-2 text-xs sm:text-sm text-gray-600">
 //                             <span>
@@ -1580,6 +1689,5 @@ export default ListingRequest;
 //     );
 // };
 
-
-
 // export default ListingRequest;
+
