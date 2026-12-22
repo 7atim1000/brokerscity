@@ -234,34 +234,54 @@ path('archive-properties/bulk-assign/', views.archive_property_bulk_assign, name
   # Areas
   # ---- Lookup / hierarchy endpoints ----
   # Each URL is a single endpoint that supports all four operations based on the HTTP method + an optional id passed in the body/query.
-   # ---- AdZone ----
-    path('adzone/',       views.adzone_list_create, name='AdZone'),
-    path('adzone/<int:pk>/', views.adzone_detail,   name='AdZone-detail'),
+  # ---- AdZone ----
+  path('adzone/',       views.adzone_list_create, name='AdZone'),
+  path('adzone/<int:pk>/', views.adzone_detail,   name='AdZone-detail'),
 
-    # ---- Area ----
-    path('area/',         views.area_list_create,   name='Area'),
-    path('area/<int:pk>/', views.area_detail,       name='Area-detail'),
+  # ---- Area ----
+  path('area/',         views.area_list_create,   name='Area'),
+  path('area/<int:pk>/', views.area_detail,       name='Area-detail'),
 
-    # ---- Zone ----
-    path('zone/',         views.zone_list_create,   name='Zone'),
-    path('zone/<int:pk>/', views.zone_detail,       name='Zone-detail'),
+  # ---- Zone ----
+  path('zone/',         views.zone_list_create,   name='Zone'),
+  path('zone/<int:pk>/', views.zone_detail,       name='Zone-detail'),
 
-    # ---- Sector ----
-    path('sector/',       views.sector_list_create, name='Sector'),
-    path('sector/<int:pk>/', views.sector_detail,   name='Sector-detail'),
+  # ---- Sector ----
+  path('sector/',       views.sector_list_create, name='Sector'),
+  path('sector/<int:pk>/', views.sector_detail,   name='Sector-detail'),
 
-    # ---- Ownership ----
-    path('ownership/',       views.ownership_list_create, name='Ownership'),
-    path('ownership/<int:pk>/', views.ownership_detail,   name='Ownership-detail'),
-  # ==========================================
-  # CRM LISTING ENDPOINTS
-  # ==========================================
+  # ---- Ownership ----
+  path('ownership/',       views.ownership_list_create, name='Ownership'),
+  path('ownership/<int:pk>/', views.ownership_detail,   name='Ownership-detail'),
+
+
+# =========================================================
+# View (listingview)
+# =========================================================
+  path("listingview/", views.view_list, name="listing-view-list", ),
+  path("listingview/create/", views.view_create, name="listing-view-create",),
+  path("listingview/<int:pk>/", views.view_detail, name="listing-view-detail",),
+  path("listingview/<int:pk>/update/", views.view_update, name="listing-view-update",),
+
+# =========================================================
+# ListingSource
+# =========================================================
+  path("listingsources/", views.listing_source_list, name="listing-source-list", ),
+  path("listingsources/create/", views.listing_source_create, name="listing-source-create",),
+  path("listingsources/<int:pk>/", views.listing_source_detail, name="listing-source-detail",),
+  path("listingsources/<int:pk>/update/",views.listing_source_update, name="listing-source-update",),
+
+# ==========================================
+# CRM LISTING ENDPOINTS
+# ==========================================
     
-    # View
-    # path('listingview/', views.get_view, name='listing-view',),
-    # ------------------------------------------------------------------
-    # Listings — list endpoints
-    # ------------------------------------------------------------------
+# View
+# path('listingview/', views.get_view, name='listing-view',),
+# ------------------------------------------------------------------
+# Listings — list endpoints
+# ------------------------------------------------------------------
+
+
 
 # Preview / browse ALL listings (any authenticated user)
 path('crmlistings/', views.get_all_listing, name='listing-list',),

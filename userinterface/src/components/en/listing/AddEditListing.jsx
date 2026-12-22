@@ -15,14 +15,117 @@ const BASE = import.meta.env.VITE_DJANGO_BASE_URL;
 const FIELD_BASE = "w-full px-4 py-3 text-base sm:text-sm bg-white rounded-sm shadow-sm focus:outline-none transition-all duration-300 text-left";
 const FIELD_WRAPPER = "relative rounded-sm transition-shadow focus-within:ring-2 focus-within:ring-[#1e3a8a]/30";
 
+/* ============================================================
+   PROPERTY TYPES — matches REFERENCE_TYPE_MAP in the model
+============================================================ */
 const PROPERTY_TYPES = {
-    residential: ["Apartment", "Commercial Building", "Compound", "Land", "Building", "Studio", "Townhouse", "Villa", "Twin villa"],
-    commercial: ["Apartment", "Commercial Building", "Building", "Land", "Villa", "Office", "Shop"],
+    residential: [
+        "Apartment",
+        "Studio",
+        "Villa",
+        "Twin villa",
+        "Duplex Villa",
+        "Townhouse",
+        "Penthouse",
+        "Traditional House",
+        "Compound",
+        "Land",
+        "Building",
+    ],
+    commercial: [
+        "Commercial Building",
+        "Commercial Villa",
+        "Office",
+        "Shop",
+        "Retail Shop",
+        "Apartment",
+        "Building",
+        "Land",
+        "Commercial Land",
+    ],
+    residential_and_commercial: [
+        "Apartment",
+        "Villa",
+        "Building",
+        "Commercial Building",
+        "Shop",
+        "Office",
+        "Townhouse",
+        "Twin villa",
+    ],
     agricultural: ["Farm", "Land"],
     industrial: ["Land"],
-    investment: ["Apartment", "Villa", "Office", "Shop", "Building"],
+    investment: [
+        "Apartment",
+        "Villa",
+        "Office",
+        "Shop",
+        "Building",
+        "Penthouse",
+        "Townhouse",
+    ],
 };
 
+/* ============================================================
+   ✅ TYPE-AWARE SIZE FIELDS
+   Determines which of { plot_size, built_up_area, Total_area }
+   should be visible for the current property_type.
+============================================================ */
+const LAND_TYPES = new Set([
+    "land",
+    "commercial land",
+    "residential plot",
+    "plot",
+]);
+
+const BUILDING_TYPES = new Set([
+    "building",
+    "commercial building",
+    "compound",
+]);
+
+// Types that have BOTH plot_size and built_up_area (plus Total_area)
+const MIXED_TYPES = new Set([
+    "villa",
+    "twin villa",
+    "duplex villa",
+    "commercial villa",
+    "townhouse",
+    "penthouse",
+    "traditional house",
+    "mansion",
+    "farm",
+]);
+
+/**
+ * Returns which size fields to show for a given property_type:
+ *   { showPlot: bool, showBuiltUp: bool, showTotal: bool }
+ */
+const getSizeFieldVisibility = (propertyType) => {
+    const t = String(propertyType || "").trim().toLowerCase();
+
+    // Land / Commercial Land — only plot_size
+    if (LAND_TYPES.has(t)) {
+        return { showPlot: true, showBuiltUp: false, showTotal: false };
+    }
+
+    // Building / Compound / Commercial Building — built_up + Total (no plot)
+    if (BUILDING_TYPES.has(t)) {
+        return { showPlot: false, showBuiltUp: true, showTotal: true };
+    }
+
+    // Villas / Townhouses / Mansion / Farm — all three
+    if (MIXED_TYPES.has(t)) {
+        return { showPlot: true, showBuiltUp: true, showTotal: true };
+    }
+
+    // Apartment / Studio / Office / Shop / Retail Shop / unknown — no plot_size
+    return { showPlot: false, showBuiltUp: true, showTotal: true };
+};
+
+/* ============================================================
+   STATUS / OFFER / UNIT_TYPE_STATUS OPTIONS
+============================================================ */
 const PROPERTY_STATUS = [
     { value: 'draft', label: 'Draft' },
     { value: 'live', label: 'Live' },
@@ -30,6 +133,20 @@ const PROPERTY_STATUS = [
     { value: 'under_reservation', label: 'Under Reservation' },
     { value: 'sold', label: 'Sold' },
     { value: 'rented', label: 'Rented' },
+];
+
+const UNIT_TYPE_STATUS_OPTIONS = [
+    { value: "offplan",            label: "Offplan" },
+    { value: "primary",            label: "Primary" },
+    { value: "primary secondary",  label: "Primary Secondary" },
+    { value: "ready",              label: "Ready" },
+    { value: "resale",             label: "Resale" },
+    { value: "resale_offplan",     label: "Resale Offplan" },
+];
+
+const TENURE_OPTIONS = [
+    { value: "freehold",  label: "Freehold" },
+    { value: "leasehold", label: "Leasehold" },
 ];
 
 const MAX_DEED_MB = 10;
@@ -49,9 +166,8 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
     const [areas, setAreas] = useState([]);
     const [zones, setZones] = useState([]);
     const [sectors, setSectors] = useState([]);
-    const [ownerships, setOwnerships] = useState([]);
+    const [unitTypes, setUnitTypes] = useState([]);   // ✅ renamed from ownerships
 
-    // ✅ NEW: views list
     const [views, setViews] = useState([]);
 
     const [loadingAreas, setLoadingAreas] = useState(false);
@@ -59,7 +175,6 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
     const [loadingSectors, setLoadingSectors] = useState(false);
 
     const [showAddOwner, setShowAddOwner] = useState(false);
-    // ✅ NEW: add-view modal
     const [showAddView, setShowAddView] = useState(false);
 
     const [titleDeedFile, setTitleDeedFile] = useState(null);
@@ -88,26 +203,38 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
         reference_no: "",
 
         title: "",
-        // ✅ NEW: view FK
+        age: "",                          // ✅ NEW
         view: "",
         hot_deal: false,
         marketing: false,
-        unit_no: "",
+
+        // ✅ NEW: unit_type (replaces ownership) + status + tenure
+        unit_type: "",
+        unit_type_status: "",
         tenure: "",
+
+        unit_no: "",
         bedrooms: "",
         bathrooms: "",
         parking: "",
         furnished: "",
-        size: "",
+        size: "",                          // UI-only (kept for legacy)
         built_up_area: "",
         plot_size: "",
-        project_status: "",
+        Total_area: "",                    // ✅ NEW
+        project_status: "",                // UI-only
         project_name: "",
-        // ✅ NEW: property_project
-        property_project: "",
 
-        sale_price: "",
-        sale_price_sqft: "",
+        // ✅ NEW: project metadata
+        project_stage: "",
+        developer_name: "",
+        handover: "",
+        payment_plan: "",
+
+        // ✅ NEW: pricing — selling_price renamed from sale_price + original_price
+        original_price: "",
+        selling_price: "",                 // ✅ was sale_price
+        selling_price_sqft: "",            // ✅ was sale_price_sqft
         payment_method: "",
         service_charge: "",
 
@@ -119,7 +246,6 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
         area: "",
         zone: "",
         sector: "",
-        ownership: "",
 
         location_text: "",
         location_url: "",
@@ -133,7 +259,6 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
 
         permit_type: "ADREC",
         adrec_permit_no: "",
-        // ✅ NEW: permit_status
         permit_status: "",
         issue_expiry: "",
 
@@ -153,6 +278,7 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
         atm_facility: false, cafeteria_or_canteen: false, private_garden: false,
         view_of_landmark: false, childrens_play_area: false, barbeque_area: false,
         pets_allowed: false, covered_parking: false, view_of_water: false,
+        driver_room: false,                 // ✅ added missing amenity
     });
 
     const [coverImage, setCoverImage] = useState(null);
@@ -169,7 +295,7 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
     const [manualRentYearly, setManualRentYearly] = useState(false);
 
     // =========================================================
-    // FETCH OWNERS + VIEWS
+    // FETCH DATA
     // =========================================================
     const fetchOwners = async () => {
         const token = localStorage.getItem("access_token");
@@ -185,7 +311,6 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
         }
     };
 
-    // ✅ NEW: fetch views from /api/listingview/
     const fetchViews = async () => {
         const token = localStorage.getItem("access_token");
         if (!token) return;
@@ -213,7 +338,7 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
                     fetch(`${BASE}/api/users/`, { headers: { Authorization: `Bearer ${token}` } }),
                     fetch(`${BASE}/api/ad-zones/`, { headers: { Authorization: `Bearer ${token}` } }),
                     fetch(`${BASE}/api/ownerships/`, { headers: { Authorization: `Bearer ${token}` } }),
-                    fetch(`${BASE}/api/listingview/`, { headers: { Authorization: `Bearer ${token}` } }), // ✅ NEW
+                    fetch(`${BASE}/api/listingview/`, { headers: { Authorization: `Bearer ${token}` } }),
                 ]);
 
                 if (ownersRes.ok) {
@@ -230,7 +355,7 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
                 }
                 if (ownerRes.ok) {
                     const d = await ownerRes.json();
-                    setOwnerships(Array.isArray(d) ? d : d.results || []);
+                    setUnitTypes(Array.isArray(d) ? d : d.results || []);   // ✅ renamed
                 }
                 if (viewsRes.ok) {
                     const d = await viewsRes.json();
@@ -261,18 +386,26 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
                 confirmed: !!listing.confirmed,
                 reference_no: listing.reference_no || "",
 
-                // ✅ NEW: view
                 view: listing.view || "",
+                age: listing.age || "",                                    // ✅ NEW
+                unit_type: listing.unit_type || "",                        // ✅ renamed from ownership
+                unit_type_status: listing.unit_type_status || "",          // ✅ NEW
+                tenure: listing.tenure || "",                              // ✅ now a real model field
 
-                // ✅ NEW: property_project
-                property_project: listing.property_project || "",
-
-                // ✅ NEW: permit_status
-                permit_status: listing.permit_status || "",
+                project_name: listing.project_name || "",
+                project_stage: listing.project_stage || "",                // ✅ NEW
+                developer_name: listing.developer_name || "",              // ✅ NEW
+                handover: listing.handover || "",                          // ✅ NEW
+                payment_plan: listing.payment_plan || "",                  // ✅ NEW
 
                 size: listing.size || "",
-                sale_price: listing.sale_price || "",
-                sale_price_sqft: listing.sale_price_sqft || "",
+                built_up_area: listing.built_up_area || "",
+                plot_size: listing.plot_size || "",
+                Total_area: listing.Total_area || "",                      // ✅ NEW
+
+                original_price: listing.original_price || "",              // ✅ NEW
+                selling_price: listing.selling_price || listing.sale_price || "",   // ✅ renamed
+                selling_price_sqft: listing.selling_price_sqft || listing.sale_price_sqft || "", // ✅ renamed
                 payment_method: listing.payment_method || "",
                 service_charge: listing.service_charge || "",
                 rent_price: listing.rent_price || "",
@@ -285,15 +418,14 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
                 listing_source: listing.listing_source || "",
                 adrec_permit_no: listing.permit_no || "",
                 permit_type: listing.permit_type || "ADREC",
-                tenure: listing.tenure || "",
                 ad_zone: listing.ad_zone || "",
                 area: listing.area || "",
                 zone: listing.zone || "",
                 sector: listing.sector || "",
-                ownership: listing.ownership || "",
                 empty: !!listing.empty,
                 occupied: !!listing.occupied,
                 evacuation_date: listing.evacuation_date || "",
+                permit_status: listing.permit_status || "",
             }));
             if (listing.cover_image) setCoverPreview(listing.cover_image);
             if (listing.gallery_images) setGalleryPreviews(listing.gallery_images.map((img) => img.image));
@@ -489,7 +621,6 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
         toast.success("Owner added successfully. You can select it now.");
     };
 
-    // ✅ NEW: refresh views after AddView
     const handleViewCreated = async () => {
         setShowAddView(false);
         await fetchViews();
@@ -523,7 +654,8 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
 
             const data = new FormData();
 
-            const UI_ONLY = new Set(["size", "tenure", "project_status"]);
+            // ✅ Only genuinely UI-only fields — tenure is now a real model field
+            const UI_ONLY = new Set(["size", "project_status"]);
             const FILE_FIELDS = new Set(["cover_image", "video_1", "video_2", "gallery_images", "title_deed"]);
 
             Object.keys(formData).forEach((key) => {
@@ -677,7 +809,13 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
         return "Active User";
     };
 
-    const currentPropertyTypes = PROPERTY_TYPES[formData.property_category] || PROPERTY_TYPES['residential'];
+    // ✅ Category-aware property type options
+    const currentPropertyTypes =
+        PROPERTY_TYPES[formData.property_category] ||
+        PROPERTY_TYPES['residential'];
+
+    // ✅ Type-aware size field visibility
+    const sizeVisibility = getSizeFieldVisibility(formData.property_type);
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-2 sm:p-6" dir="ltr">
@@ -758,6 +896,7 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
                                     </div>
                                 </div>
 
+                                {/* Category + Offer */}
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-white p-5 rounded-xl border border-gray-100 shadow-sm">
                                     <div>
                                         <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3 block">Category</label>
@@ -765,6 +904,7 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
                                             {[
                                                 { val: 'residential', label: 'Residential', icon: FaHome },
                                                 { val: 'commercial', label: 'Commercial', icon: FaBuilding },
+                                                { val: 'residential_and_commercial', label: 'Residential & Commercial', icon: FaBuilding },
                                                 { val: 'agricultural', label: 'Agriculture', icon: FaTractor },
                                                 { val: 'industrial', label: 'Industrial', icon: FaIndustry },
                                                 { val: 'investment', label: 'Investment', icon: FaChartLine }
@@ -799,25 +939,31 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
                                     </div>
                                 </div>
 
+                                {/* The property */}
                                 <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm">
                                     <h4 className="font-extrabold text-gray-800 mb-4 flex items-center gap-2"><FaHome className="text-gray-400"/> The property</h4>
                                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+
                                         {renderSelect("Property type", "property_type", currentPropertyTypes.map(t => ({value: t, label: t})), "Select Type", true)}
+
+                                        {renderInput("Age", "age", "text", "e.g. 5 years")}
+
                                         {renderInput("Project Name (Off-plan)", "project_name", "text", "e.g. Pixel Tower")}
+                                        {renderInput("Project Stage", "project_stage", "text", "e.g. Phase 1")}
+                                        {renderInput("Developer Name", "developer_name", "text", "e.g. Aldar")}
+                                        {renderInput("Handover", "handover", "text", "e.g. Q4 2026")}
+                                        {renderInput("Payment Plan", "payment_plan", "text", "e.g. 30-70% paid 30%")}
 
-                                        {/* ✅ NEW: property_project select — right after Project Name */}
-                                        {renderSelect(
-                                            "Project Phase",
-                                            "property_project",
-                                            [
-                                                { value: "Ready", label: "Ready" },
-                                                { value: "offplan primmary", label: "offplan primmary" },
-                                                { value: "offplan secondry", label: "offplan secondry" },
-                                            ],
-                                            "Select Project Phase"
-                                        )}
+                                        {/* ✅ UNIT TYPE (was ownership) */}
+                                        {renderSelect("Unit Type", "unit_type", unitTypes.map(o => ({value: o.id, label: o.name})), "Select Unit Type")}
 
-                                        {/* ✅ NEW: view select + ➕ button */}
+                                        {/* ✅ UNIT TYPE STATUS */}
+                                        {renderSelect("Unit Type Status", "unit_type_status", UNIT_TYPE_STATUS_OPTIONS, "Select Status")}
+
+                                        {/* ✅ TENURE */}
+                                        {renderSelect("Tenure", "tenure", TENURE_OPTIONS, "Select Tenure")}
+
+                                        {/* ✅ VIEW + ➕ */}
                                         <div className="flex flex-col gap-1.5 w-full">
                                             <label className="text-sm font-bold text-gray-700">View</label>
                                             <div className={FIELD_WRAPPER + " flex gap-2"}>
@@ -853,8 +999,12 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
 
                                         {renderSelect("Bedrooms", "bedrooms", [1,2,3,4,5,6,7].map(n => ({value: n, label: n})), "Beds")}
                                         {renderSelect("Bathrooms", "bathrooms", [1,2,3,4,5].map(n => ({value: n, label: n})), "Baths")}
-                                        {renderInput("Built-up area (sqft)", "built_up_area", "number", "e.g. 1,400")}
-                                        {renderInput("Plot size (sqft)", "plot_size", "number", "e.g. 2,500")}
+
+                                        {/* ✅ TYPE-AWARE SIZE FIELDS */}
+                                        {sizeVisibility.showPlot && renderInput("Plot size (sqft)", "plot_size", "number", "e.g. 2,500")}
+                                        {sizeVisibility.showBuiltUp && renderInput("Built-up area (sqft)", "built_up_area", "number", "e.g. 1,400")}
+                                        {sizeVisibility.showTotal && renderInput("Total area (sqft)", "Total_area", "number", "e.g. 2,000")}
+
                                         {renderInput("Unit no.", "unit_no", "text", "e.g. 1203")}
                                         {renderInput("Reference No.", "reference_no", "text", "Auto-generated if blank")}
                                         {renderSelect("Parking", "parking", [1,2,3,4].map(n => ({value: n, label: n})), "Parking")}
@@ -893,8 +1043,9 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
                                         {(formData.property_offer === 'sale' || formData.property_offer === 'rent_and_sale') && (
                                             <div className="border border-gray-100 p-4 rounded-lg bg-gray-50/50 space-y-4">
                                                 <h5 className="font-bold text-gray-700 text-sm border-b pb-2">Sale Pricing</h5>
-                                                {renderInput("Sale Price (AED)", "sale_price", "number", "e.g. 1500000")}
-                                                {renderInput("Sale Price / sqft", "sale_price_sqft", "number")}
+                                                {renderInput("Original Price (AED)", "original_price", "number", "In case off-plan")}
+                                                {renderInput("Selling Price (AED)", "selling_price", "number", "e.g. 1500000")}
+                                                {renderInput("Selling Price / sqft", "selling_price_sqft", "number")}
                                                 {renderSelect("Payment Method", "payment_method", [
                                                     {value: 'Cash', label: 'Cash'},
                                                     {value: 'Mortgage', label: 'Mortgage'},
@@ -927,7 +1078,6 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
                                         {renderSelect("Area", "area", areas.map(a => ({value: a.id, label: a.name})), "Select Area", false, !formData.ad_zone, handleAreaChange, loadingAreas)}
                                         {renderSelect("Zone", "zone", zones.map(z => ({value: z.id, label: z.name})), "Select Zone", false, !formData.area, handleZoneChange, loadingZones)}
                                         {renderSelect("Sector", "sector", sectors.map(s => ({value: s.id, label: s.name})), "Select Sector", false, !formData.zone, handleChange, loadingSectors)}
-                                        {renderSelect("Ownership", "ownership", ownerships.map(o => ({value: o.id, label: o.name})), "Select Ownership")}
                                     </div>
 
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-5 pt-5 border-t border-gray-100">
@@ -1157,7 +1307,6 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
                                             </div>
                                         </div>
 
-                                        {/* ✅ NEW: permit_status select */}
                                         {renderSelect(
                                             "Permit status",
                                             "permit_status",
@@ -1262,7 +1411,7 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
                 </div>
             </form>
 
-            {/* ✅ AddEditLandLord modal */}
+            {/* Modals */}
             {showAddOwner && (
                 <AddEditLandLord
                     onClose={() => setShowAddOwner(false)}
@@ -1270,7 +1419,6 @@ const AddEditListing = ({ listing, onClose, onSuccess }) => {
                 />
             )}
 
-            {/* ✅ AddView modal */}
             {showAddView && (
                 <AddView
                     onClose={() => setShowAddView(false)}
@@ -1287,7 +1435,6 @@ export default AddEditListing;
 
 // import React, { useState, useEffect } from "react";
 // import toast from "react-hot-toast";
-// import AddView from "./AddView";
 // import {
 //     FaSave, FaTimes, FaHome, FaImage, FaMapMarkerAlt, FaMoneyBillWave,
 //     FaListUl, FaBuilding, FaTag, FaExchangeAlt, FaCheckCircle, FaArrowRight,
@@ -1296,6 +1443,7 @@ export default AddEditListing;
 // } from "react-icons/fa";
 // import { FiChevronDown, FiUploadCloud } from "react-icons/fi";
 // import AddEditLandLord from './AddEditLandLoard';
+// import AddView from "./AddView";
 
 // const BASE = import.meta.env.VITE_DJANGO_BASE_URL;
 
@@ -1338,15 +1486,20 @@ export default AddEditListing;
 //     const [sectors, setSectors] = useState([]);
 //     const [ownerships, setOwnerships] = useState([]);
 
+//     // ✅ NEW: views list
+//     const [views, setViews] = useState([]);
+
 //     const [loadingAreas, setLoadingAreas] = useState(false);
 //     const [loadingZones, setLoadingZones] = useState(false);
 //     const [loadingSectors, setLoadingSectors] = useState(false);
 
 //     const [showAddOwner, setShowAddOwner] = useState(false);
+//     // ✅ NEW: add-view modal
+//     const [showAddView, setShowAddView] = useState(false);
+
 //     const [titleDeedFile, setTitleDeedFile] = useState(null);
 //     const [existingTitleDeedUrl, setExistingTitleDeedUrl] = useState(null);
 
-//     // Track fields the user explicitly cleared on PATCH so we can send "" -> None
 //     const [clearedFields, setClearedFields] = useState(new Set());
 
 //     const [formData, setFormData] = useState({
@@ -1358,8 +1511,6 @@ export default AddEditListing;
 //         listing_owner: "",
 //         listing_source: "",
 
-//         // Follow-up (model default need_followup=True; form defaults false to
-//         // avoid forcing owner_followup_date on every create)
 //         need_followup: false,
 //         owner_followup_date: "",
 
@@ -1369,23 +1520,26 @@ export default AddEditListing;
 
 //         confirmed: false,
 
-//         // Reference (blank -> auto-generate on backend)
 //         reference_no: "",
 
 //         title: "",
+//         // ✅ NEW: view FK
+//         view: "",
 //         hot_deal: false,
 //         marketing: false,
 //         unit_no: "",
-//         tenure: "",            // NOTE: not a model field (UI only)
+//         tenure: "",
 //         bedrooms: "",
 //         bathrooms: "",
 //         parking: "",
 //         furnished: "",
-//         size: "",              // NOTE: not a model field (UI only; consider mapping to built_up_area)
+//         size: "",
 //         built_up_area: "",
 //         plot_size: "",
-//         project_status: "",    // NOTE: not a model field (UI only)
+//         project_status: "",
 //         project_name: "",
+//         // ✅ NEW: property_project
+//         property_project: "",
 
 //         sale_price: "",
 //         sale_price_sqft: "",
@@ -1414,6 +1568,8 @@ export default AddEditListing;
 
 //         permit_type: "ADREC",
 //         adrec_permit_no: "",
+//         // ✅ NEW: permit_status
+//         permit_status: "",
 //         issue_expiry: "",
 
 //         property_finder_request: false,
@@ -1448,7 +1604,7 @@ export default AddEditListing;
 //     const [manualRentYearly, setManualRentYearly] = useState(false);
 
 //     // =========================================================
-//     // FETCH DATA & POPULATE
+//     // FETCH OWNERS + VIEWS
 //     // =========================================================
 //     const fetchOwners = async () => {
 //         const token = localStorage.getItem("access_token");
@@ -1464,17 +1620,35 @@ export default AddEditListing;
 //         }
 //     };
 
+//     // ✅ NEW: fetch views from /api/listingview/
+//     const fetchViews = async () => {
+//         const token = localStorage.getItem("access_token");
+//         if (!token) return;
+//         try {
+//             const res = await fetch(`${BASE}/api/listingview/`, {
+//                 headers: { Authorization: `Bearer ${token}` },
+//             });
+//             if (res.ok) {
+//                 const d = await res.json();
+//                 setViews(Array.isArray(d) ? d : d.results || d.views || []);
+//             }
+//         } catch (err) {
+//             console.error("Error refreshing views:", err);
+//         }
+//     };
+
 //     useEffect(() => {
 //         const fetchData = async () => {
 //             const token = localStorage.getItem("access_token");
 //             if (!token) return;
 
 //             try {
-//                 const [ownersRes, usersRes, adzRes, ownerRes] = await Promise.all([
+//                 const [ownersRes, usersRes, adzRes, ownerRes, viewsRes] = await Promise.all([
 //                     fetch(`${BASE}/api/landlord/`, { headers: { Authorization: `Bearer ${token}` } }),
 //                     fetch(`${BASE}/api/users/`, { headers: { Authorization: `Bearer ${token}` } }),
 //                     fetch(`${BASE}/api/ad-zones/`, { headers: { Authorization: `Bearer ${token}` } }),
-//                     fetch(`${BASE}/api/ownerships/`, { headers: { Authorization: `Bearer ${token}` } })
+//                     fetch(`${BASE}/api/ownerships/`, { headers: { Authorization: `Bearer ${token}` } }),
+//                     fetch(`${BASE}/api/listingview/`, { headers: { Authorization: `Bearer ${token}` } }), // ✅ NEW
 //                 ]);
 
 //                 if (ownersRes.ok) {
@@ -1492,6 +1666,10 @@ export default AddEditListing;
 //                 if (ownerRes.ok) {
 //                     const d = await ownerRes.json();
 //                     setOwnerships(Array.isArray(d) ? d : d.results || []);
+//                 }
+//                 if (viewsRes.ok) {
+//                     const d = await viewsRes.json();
+//                     setViews(Array.isArray(d) ? d : d.results || d.views || []);
 //                 }
 //             } catch (err) {
 //                 console.error("Error fetching data:", err);
@@ -1517,6 +1695,15 @@ export default AddEditListing;
 //                 owner_followup_date: listing.owner_followup_date || "",
 //                 confirmed: !!listing.confirmed,
 //                 reference_no: listing.reference_no || "",
+
+//                 // ✅ NEW: view
+//                 view: listing.view || "",
+
+//                 // ✅ NEW: property_project
+//                 property_project: listing.property_project || "",
+
+//                 // ✅ NEW: permit_status
+//                 permit_status: listing.permit_status || "",
 
 //                 size: listing.size || "",
 //                 sale_price: listing.sale_price || "",
@@ -1610,14 +1797,12 @@ export default AddEditListing;
 //     const handleChange = (e) => {
 //         const { name, value, type, checked } = e.target;
 
-//         // occupied unchecked -> clear evacuation_date
 //         if (name === "occupied" && !checked) {
 //             setFormData((prev) => ({ ...prev, occupied: false, evacuation_date: "" }));
 //             setErrors((prev) => ({ ...prev, occupied: "", evacuation_date: "" }));
 //             return;
 //         }
 
-//         // need_followup unchecked -> clear date
 //         if (name === "need_followup" && !checked) {
 //             setFormData((prev) => ({ ...prev, need_followup: false, owner_followup_date: "" }));
 //             setErrors((prev) => ({ ...prev, need_followup: "", owner_followup_date: "" }));
@@ -1646,7 +1831,6 @@ export default AddEditListing;
 //             }));
 //         }
 
-//         // Track explicit clears on edit so we can send "" for nullable unique fields
 //         if (isEditMode && type !== "checkbox" && (value === "" || value === null)) {
 //             if (["unit_no", "permit_no", "reference_no", "adrec_permit_no"].includes(name)) {
 //                 setClearedFields((prev) => new Set(prev).add(name === "adrec_permit_no" ? "permit_no" : name));
@@ -1740,6 +1924,13 @@ export default AddEditListing;
 //         toast.success("Owner added successfully. You can select it now.");
 //     };
 
+//     // ✅ NEW: refresh views after AddView
+//     const handleViewCreated = async () => {
+//         setShowAddView(false);
+//         await fetchViews();
+//         toast.success("View added successfully. You can select it now.");
+//     };
+
 //     // =========================================================
 //     // SUBMIT
 //     // =========================================================
@@ -1767,7 +1958,6 @@ export default AddEditListing;
 
 //             const data = new FormData();
 
-//             // Keys that are UI-only and should NOT be sent
 //             const UI_ONLY = new Set(["size", "tenure", "project_status"]);
 //             const FILE_FIELDS = new Set(["cover_image", "video_1", "video_2", "gallery_images", "title_deed"]);
 
@@ -1778,13 +1968,11 @@ export default AddEditListing;
 //                 const apiKey = key === "adrec_permit_no" ? "permit_no" : key;
 
 //                 if (typeof value === "boolean") {
-//                     // Always send booleans explicitly
 //                     data.append(apiKey, value ? "true" : "false");
 //                     return;
 //                 }
 
 //                 if (value === "" || value === null || value === undefined) {
-//                     // On edit, explicitly clear nullable unique text fields
 //                     if (isEditMode && clearedFields.has(apiKey)) {
 //                         data.append(apiKey, "");
 //                     }
@@ -1816,7 +2004,6 @@ export default AddEditListing;
 //                 let errorData = {};
 //                 try { errorData = await response.json(); } catch (e) { /* non-JSON */ }
 
-//                 // Surface the first meaningful error
 //                 const firstKey = Object.keys(errorData)[0];
 //                 if (firstKey) {
 //                     let msg = errorData[firstKey];
@@ -2052,6 +2239,53 @@ export default AddEditListing;
 //                                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
 //                                         {renderSelect("Property type", "property_type", currentPropertyTypes.map(t => ({value: t, label: t})), "Select Type", true)}
 //                                         {renderInput("Project Name (Off-plan)", "project_name", "text", "e.g. Pixel Tower")}
+
+//                                         {/* ✅ NEW: property_project select — right after Project Name */}
+//                                         {renderSelect(
+//                                             "Project Phase",
+//                                             "property_project",
+//                                             [
+//                                                 { value: "Ready", label: "Ready" },
+//                                                 { value: "offplan primmary", label: "offplan primmary" },
+//                                                 { value: "offplan secondry", label: "offplan secondry" },
+//                                             ],
+//                                             "Select Project Phase"
+//                                         )}
+
+//                                         {/* ✅ NEW: view select + ➕ button */}
+//                                         <div className="flex flex-col gap-1.5 w-full">
+//                                             <label className="text-sm font-bold text-gray-700">View</label>
+//                                             <div className={FIELD_WRAPPER + " flex gap-2"}>
+//                                                 <div className="relative flex-1">
+//                                                     <select
+//                                                         name="view"
+//                                                         value={formData.view || ""}
+//                                                         onChange={handleChange}
+//                                                         onKeyDown={handleEnterNavigation}
+//                                                         className={`${FIELD_BASE} appearance-none cursor-pointer`}
+//                                                         style={inputStyle(isFilled(formData.view))}
+//                                                     >
+//                                                         <option value="">Select View</option>
+//                                                         {views.map((v) => (
+//                                                             <option key={v.id} value={v.id}>{v.name}</option>
+//                                                         ))}
+//                                                     </select>
+//                                                     <FiChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none z-10" />
+//                                                     <div className={`absolute left-0 top-0 h-full w-1 rounded-l-sm transition-all duration-300 pointer-events-none ${getFieldIndicatorColor(isFilled(formData.view))}`} />
+//                                                 </div>
+//                                                 <button
+//                                                     type="button"
+//                                                     onClick={() => setShowAddView(true)}
+//                                                     disabled={loading}
+//                                                     title="Add new view"
+//                                                     className="shrink-0 w-12 h-12 rounded-sm bg-[#1e3a8a] text-white flex items-center justify-center hover:bg-[#172554] transition-colors shadow-sm cursor-pointer disabled:opacity-50"
+//                                                 >
+//                                                     <FaPlus size={16} />
+//                                                 </button>
+//                                             </div>
+//                                             {errors.view && <p className="text-red-500 text-xs">{errors.view}</p>}
+//                                         </div>
+
 //                                         {renderSelect("Bedrooms", "bedrooms", [1,2,3,4,5,6,7].map(n => ({value: n, label: n})), "Beds")}
 //                                         {renderSelect("Bathrooms", "bathrooms", [1,2,3,4,5].map(n => ({value: n, label: n})), "Baths")}
 //                                         {renderInput("Built-up area (sqft)", "built_up_area", "number", "e.g. 1,400")}
@@ -2357,6 +2591,20 @@ export default AddEditListing;
 //                                                 <button type="button" className="bg-white border border-gray-300 text-[#1e3a8a] px-3 rounded-sm text-xs font-bold hover:bg-gray-50 cursor-pointer">Validate</button>
 //                                             </div>
 //                                         </div>
+
+//                                         {/* ✅ NEW: permit_status select */}
+//                                         {renderSelect(
+//                                             "Permit status",
+//                                             "permit_status",
+//                                             [
+//                                                 { value: "Permit request",  label: "Permit request" },
+//                                                 { value: "Owner approved",  label: "Owner approved" },
+//                                                 { value: "Paid",            label: "Paid" },
+//                                                 { value: "Completed",       label: "Completed" },
+//                                             ],
+//                                             "Select Permit Status"
+//                                         )}
+
 //                                         {renderInput("Issue → expiry", "issue_expiry", "date")}
 //                                     </>
 //                                 )}
@@ -2449,10 +2697,19 @@ export default AddEditListing;
 //                 </div>
 //             </form>
 
+//             {/* ✅ AddEditLandLord modal */}
 //             {showAddOwner && (
 //                 <AddEditLandLord
 //                     onClose={() => setShowAddOwner(false)}
 //                     onSuccess={handleOwnerCreated}
+//                 />
+//             )}
+
+//             {/* ✅ AddView modal */}
+//             {showAddView && (
+//                 <AddView
+//                     onClose={() => setShowAddView(false)}
+//                     onSuccess={handleViewCreated}
 //                 />
 //             )}
 //         </div>
@@ -2460,4 +2717,5 @@ export default AddEditListing;
 // };
 
 // export default AddEditListing;
+
 

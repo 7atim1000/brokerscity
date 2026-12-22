@@ -104,7 +104,7 @@ class Permission(models.Model):
     update_listing = models.BooleanField(default=False, help_text="Whether this user can edit all listing")
     delete_listing = models.BooleanField(default=False, help_text="Whether this user can delete listing")
     confirm_listing = models.BooleanField(default=False, help_text="Whether this user can confirm listing")
-
+   
     dashboard_all_listing = models.BooleanField(default=False, help_text="Whether this user can see dashboard all listing")
     dashboard_my_listing = models.BooleanField(default=False, help_text="Whether this user can see dashboard my listing")
     
@@ -120,7 +120,7 @@ class Permission(models.Model):
     create_new_listing_agent = models.BooleanField(default=False, help_text="Whether this user can create a new listig agent")
     update_listing_agent = models.BooleanField(default=False, help_text="Whether this user can edit all lead listing agent")
     delete_listing_agent = models.BooleanField(default=False, help_text="Whether this user can delete all lead listing agent")
-    
+      
     
     # Archive Owners
     view_all_archive_owners = models.BooleanField(default=False, help_text="Whether this user can see all archive owner.",)
@@ -1219,6 +1219,47 @@ class View(models.Model):
 MAX_DEED_SIZE_MB = 10
 
 
+
+
+
+ 
+class ListingSource(models.Model):
+    name = models.CharField(
+        max_length=255,
+        unique=True,
+        help_text="Source name (e.g. Property Finder, Bayut, Agent, Referral)",
+    )
+    phone = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        help_text="Contact phone for the source",
+    )
+
+    # ✅ Recommended: audit timestamp (matches other models in the app)
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        help_text="Date and time when the source was created",
+    )
+
+    class Meta:
+        verbose_name = _("Listing Source")
+        verbose_name_plural = _("Listing Sources")
+        ordering = ["name"]
+        indexes = [
+            models.Index(fields=["name"]),
+        ]
+
+    def __str__(self):
+        return self.name or f"Source #{self.pk}"
+
+
+#######Crm Listing
+
+MAX_DEED_SIZE_MB = 10
+
+
+
 # ---------------------------------------------------------------------------
 # Upload paths
 #
@@ -1327,6 +1368,7 @@ class ListingRequest(models.Model):
 
 
 
+
 class CrmListing(models.Model):
     
     # ------------------------------------------------------------------
@@ -1335,7 +1377,7 @@ class CrmListing(models.Model):
 
     STATUS_CHOICES = [
         ('draft', 'Draft'),
-        ('pending_approval', 'Draft'),
+        # ('pending_approval', 'Pending Approval'),
         ('live', 'Live'),
         ('sold', 'Sold'),
         ('rented', 'Rented'),
@@ -1345,6 +1387,8 @@ class CrmListing(models.Model):
     CATEGORY = [
         ('residential', 'Residential'),
         ('commercial', 'Commercial'),
+        ('residential_and_commercial', 'Residential And Commercial'),
+        # تصريح تجاري + سكني
         ('agricultural', 'Agricultural'),
         ('industrial', 'Industrial'),
         ('investment', 'Investment'),
@@ -1375,7 +1419,7 @@ class CrmListing(models.Model):
         'sale':          'S',
         'rent':          'R',
         'rent_and_sale': 'SR',
-    }
+    } 
 
     REFERENCE_TYPE_MAP = {
         'apartment':            'AP',
@@ -1426,6 +1470,7 @@ class CrmListing(models.Model):
         related_name='listings',
         help_text="The Owner of listing",
     )
+    
     need_followup = models.BooleanField(default=True, help_text="Check the Owner followup date",)
     owner_followup_date = models.DateTimeField(blank=True, null=True)
     #followup_remaining_days # ✅ Keep only the @property (already present)
@@ -1450,50 +1495,13 @@ class CrmListing(models.Model):
     view = models.ForeignKey('View', on_delete=models.SET_NULL, null=True, blank=True, related_name='listings', help_text="The unit view",)
     hot_deal = models.BooleanField(default=False, help_text="The Listing is hot deal or not",)
     marketing = models.BooleanField(default=False, help_text="The Listing is need marketing or not",)
-    
-    # ownership = models.ForeignKey(Ownership, on_delete=models.PROTECT, related_name='properties', null=True, blank=True, help_text="Private, Offplan means (primary), Resale means (secondry)-Resale_offplan means (secondry), New Launch",)
-    unit_type = models.ForeignKey(Ownership, on_delete=models.PROTECT, related_name='properties', null=True, blank=True, help_text="Private, Offplan means (primary), Resale means (secondry)-Resale_offplan means (secondry), New Launch",)
-    unit_type_status = models.CharField(max_length=250, default="", help_text="offplan(primary,primarysecondry) | resale(ready, resale_offplan)",)
-    tenure = models.CharField(max_length=250, default="", help_text="freehold, leasehold",)
-
-    project_name = models.CharField(max_length=250, blank=True, null=True, help_text="Project name in off-plan",)
-    project_stage = models.CharField(max_length=250, blank=True, null=True, help_text="Stage name on project",)
-    developer_name = models.CharField(max_length=250, blank=True, null=True, help_text="Developer name",)     
-    handover = models.CharField(null=True, blank=True, max_length=250, help_text="Q4 2026, Q4 2028, Q4 2027",)
-    payment_plan = models.CharField(null=True, blank=True, max_length=250, help_text="30-70% paid 30%",)
-    service_charge = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), blank=True, null=True,)
-
-    # ------------------------------------------------------------------
-    # Category / Offer / Status
-    # ------------------------------------------------------------------
-
-    property_status = models.CharField(choices=STATUS_CHOICES, null=True, blank=True, max_length=250,
-        help_text="Status of property / draft live sold rented under mou under reservation",
-    )
-
-    empty = models.BooleanField(default=False, help_text="The Listing is need marketing or not",)
-    occupied = models.BooleanField(default=False, help_text="The Listing is need marketing or not",)
-    evacuation_date = models.DateField(null=True, blank=True, help_text="Date from")
 
     property_offer = models.CharField(choices=OFFER, null=True, blank=True, max_length=250, help_text="Offer of property sale OR rent",)
     property_category = models.CharField(choices=CATEGORY, null=True, blank=True, max_length=250, help_text="Property Category / residential, commercial",)
     property_type = models.CharField(null=True, blank=True, max_length=250, help_text="Type of property / Villa-Land-Apartment",)
-
-    #property  (offplan primmary, secondery, Ready)
-    # ------------------------------------------------------------------
-    # Unit / Rooms
-    # ------------------------------------------------------------------
-
-    unit_no = models.CharField(unique=True, null=True, blank=True, max_length=250, help_text="Unit number or identifier",)
-    bedrooms = models.PositiveIntegerField(blank=True, null=True)
-    bathrooms = models.PositiveIntegerField(blank=True, null=True)
-    parking = models.PositiveIntegerField(blank=True, null=True)
-    furnished = models.CharField(max_length=250, blank=True, null=True, help_text="Furniture status of listing", )
-
     # ------------------------------------------------------------------
     # Spaces
     # ------------------------------------------------------------------
-
     plot_size = models.CharField(max_length=250, blank=True, null=True, help_text="Plot size of listing (square feet / meters)",)
     built_up_area = models.CharField(max_length=250, blank=True, null=True, help_text="Built-up area of listing (square feet / meters)",)
     Total_area = models.CharField(max_length=250, blank=True, null=True, help_text="Built-up area of listing (square feet / meters)",)
@@ -1512,6 +1520,43 @@ class CrmListing(models.Model):
     rent_price = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), blank=True, null=True,)
     rent_price_yearly = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), blank=True, null=True,)
     rent_type = models.CharField(max_length=250, blank=True, null=True, help_text="Type of rent (e.g., Monthly, Yearly)",)
+    
+    # ownership = models.ForeignKey(Ownership, on_delete=models.PROTECT, related_name='properties', null=True, blank=True, help_text="Private, Offplan means (primary), Resale means (secondry)-Resale_offplan means (secondry), New Launch",)
+    unit_type = models.CharField(max_length=250, null=True, blank=True, help_text="Private, Offplan means (primary), Resale means (secondry)-Resale_offplan means (secondry), New Launch",)
+    unit_type_status = models.CharField(max_length=250, null=True, blank=True, help_text="offplan(primary,primarysecondry) | resale(ready, resale_offplan)",)
+    tenure = models.CharField(max_length=250, null=True, blank=True, help_text="freehold, leasehold",)
+
+    project_name = models.CharField(max_length=250, blank=True, null=True, help_text="Project name in off-plan",)
+    project_stage = models.CharField(max_length=250, blank=True, null=True, help_text="Stage on project",)
+    developer_name = models.CharField(max_length=250, blank=True, null=True, help_text="Developer name",)     
+    handover = models.CharField(null=True, blank=True, max_length=250, help_text="Q4 2026, Q4 2028, Q4 2027",)
+    payment_plan = models.CharField(null=True, blank=True, max_length=250, help_text="30-70% paid 30%",)
+    service_charge = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), blank=True, null=True,)
+
+    # ------------------------------------------------------------------
+    # Category / Offer / Status
+    # ------------------------------------------------------------------
+
+    property_status = models.CharField(choices=STATUS_CHOICES, null=True, blank=True, max_length=250,
+        help_text="Status of property / draft live sold rented under mou under reservation",
+    )
+
+    empty = models.BooleanField(default=False, help_text="The Listing is need marketing or not",)
+    occupied = models.BooleanField(default=False, help_text="The Listing is need marketing or not",)
+    evacuation_date = models.DateField(null=True, blank=True, help_text="Date from")
+
+ 
+    #property  (offplan primmary, secondery, Ready)
+    # ------------------------------------------------------------------
+    # Unit / Rooms
+    # ------------------------------------------------------------------
+
+    unit_no = models.CharField(unique=True, null=True, blank=True, max_length=250, help_text="Unit number or identifier",)
+    floor = models.CharField(max_length=250, blank=True, null=True, help_text="Floor", )
+    bedrooms = models.PositiveIntegerField(blank=True, null=True)
+    bathrooms = models.PositiveIntegerField(blank=True, null=True)
+    parking = models.PositiveIntegerField(blank=True, null=True)
+    furnished = models.CharField(max_length=250, blank=True, null=True, help_text="Furniture status of listing", )
 
     # ------------------------------------------------------------------
     # Location (text)
@@ -1612,7 +1657,6 @@ class CrmListing(models.Model):
     pets_allowed = models.BooleanField(default=False)
     covered_parking = models.BooleanField(default=False)
     
-
     # ------------------------------------------------------------------
     # Media
     # ------------------------------------------------------------------
@@ -2242,7 +2286,7 @@ class Transaction(models.Model):
 
     # ---------- Description ----------
     statement = models.CharField(
-        max_length=100, help_text="Transaction description or statement",
+        max_length=500, help_text="Transaction description or statement",
     )
 
     # ---------- Persons ----------

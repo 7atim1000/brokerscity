@@ -28,7 +28,7 @@ from .models import (
     # CRM | # Assuming you have Comment and Activity models
     Lead, Comment, Activity, CrmOwner, CrmListing, ListingImage,
     ArchiveOwner, PermitNo, ArchiveProperty, AdZone, Area, Zone, Sector, Ownership, Property,
-    AdZone, Area, Zone, Sector, Ownership, CrmAgentListing, View, ListingRequest
+    AdZone, Area, Zone, Sector, Ownership, CrmAgentListing, View, ListingRequest, ListingSource
 )
 
 
@@ -974,7 +974,66 @@ class OwnershipSerializer(serializers.ModelSerializer):
 
 
 
-                        
+# Views and ListingSource
+# ===========================================================================
+# View
+# ===========================================================================
+
+class ViewSerializer(serializers.ModelSerializer):
+    """
+    Serializer for the View lookup model.
+    - `name` is unique — DRF automatically enforces it via UniqueValidator.
+    - `created_at` is read-only (auto-created on insert).
+    """
+
+    created_at = serializers.DateTimeField(
+        format="%Y-%m-%d %H:%M",
+        read_only=True,
+    )
+
+    class Meta:
+        model = View
+        fields = "__all__"
+        read_only_fields = ["id", "created_at"]
+
+    def validate_name(self, value):
+        if value is None or str(value).strip() == "":
+            raise serializers.ValidationError("Name cannot be blank.")
+        return value.strip()
+
+
+# ===========================================================================
+# ListingSource
+# ===========================================================================
+
+class ListingSourceSerializer(serializers.ModelSerializer):
+    """
+    Serializer for the ListingSource lookup model.
+    - `name` is unique — DRF enforces via UniqueValidator.
+    - `phone` is optional; "" → None.
+    - `created_at` is read-only.
+    """
+
+    created_at = serializers.DateTimeField(
+        format="%Y-%m-%d %H:%M",
+        read_only=True,
+    )
+
+    class Meta:
+        model = ListingSource
+        fields = "__all__"
+        read_only_fields = ["id", "created_at"]
+
+    def validate_name(self, value):
+        if value is None or str(value).strip() == "":
+            raise serializers.ValidationError("Name cannot be blank.")
+        return value.strip()
+
+    def validate_phone(self, value):
+        if value is None or str(value).strip() == "":
+            return None
+        return value.strip()
+                    
 #########################
 # CRM Listing Parent and Image Child
 #########################
