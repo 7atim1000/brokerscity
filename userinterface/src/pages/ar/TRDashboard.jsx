@@ -166,14 +166,7 @@ const TRDashboard = () => {
             description: "إدارة صناديق النقد والأرصدة",
             color: "#a16207",
         },
-        {
-            name: "طرق الدفع",
-            nameEn: "Payment Methods",
-            path: "/ar/paymethod",
-            icon: FaCreditCard,
-            description: "إدارة طرق الدفع المتاحة",
-            color: "#7c3aed",
-        },
+        
         {
             name: "الحسابات",
             nameEn: "Accounts",

@@ -1933,35 +1933,33 @@ class CashBoxSummaryView(generics.GenericAPIView):
 #==========================================================
 # Bank View
 #==========================================================
-
 class BankListView(generics.ListAPIView):
-    """List all banks with pagination"""
-    queryset = Bank.objects.all().order_by('name')
+    """List all banks — no pagination"""
+    queryset = Bank.objects.all().order_by("name")
     serializer_class = BankListSerializer
     permission_classes = [IsAuthenticated]
-    pagination_class = BankPagination
-    
+    pagination_class = None  # ✅ disabled — returns a plain array
+
     def get_queryset(self):
         """Filter queryset"""
         queryset = super().get_queryset()
-        
+
         # Search by name
-        search = self.request.query_params.get('search')
+        search = self.request.query_params.get("search")
         if search:
             queryset = queryset.filter(name__icontains=search)
-        
+
         # Filter by currency
-        currency = self.request.query_params.get('currency')
+        currency = self.request.query_params.get("currency")
         if currency:
             queryset = queryset.filter(currency=currency)
-        
-        # Filter by active status
-        is_active = self.request.query_params.get('is_active')
-        if is_active is not None:
-            queryset = queryset.filter(is_active=is_active.lower() == 'true')
-        
-        return queryset
 
+        # Filter by active status
+        is_active = self.request.query_params.get("is_active")
+        if is_active is not None:
+            queryset = queryset.filter(is_active=is_active.lower() == "true")
+
+        return queryset
 
 # =========================================================
 # Create Bank
